@@ -55,7 +55,8 @@ contract LendingPoolSecure {
         require(ethBal > 0, "Garov yo'q");
 
         uint256 price = getETHPriceInUSDC();
-        uint256 maxBorrow = (ethBal * price * 80) / (100 * 1e8);
+        // Chainlink 8-decimal narx va 18-decimal ETH ni 6-decimal USDC birligiga keltirish (1e18 * 1e8 / 1e20 = 1e6)
+        uint256 maxBorrow = (ethBal * price * 80) / (100 * 1e20);
 
         borrowedUSDC[msg.sender] += maxBorrow;
         return maxBorrow;

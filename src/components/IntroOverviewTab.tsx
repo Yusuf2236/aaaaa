@@ -163,7 +163,7 @@ export const IntroOverviewTab: React.FC<IntroOverviewTabProps> = ({
             Smart-kontraktlar blokcheynda joylashgach (deploy bo‘lgach), o‘zgarmas (immutable) holatga keladi.
             Oddiy dasturlardagi kabi xatoni tezda patch qilib bo‘lmaydi — koddagi bitta sintaktik yoki mantiqiy zaiflik
             foydalanuvchilarning barcha mablag‘lari o‘g‘irlanishiga olib kelishi mumkin. Mazkur laboratoriyada siz
-            DeFi va Web3 tarixidagi eng mashhur 5 ta xakerlik hujumlarini tahlil qilasiz, zaifliklarni ekspluatatsiya
+            DeFi va Web3 tarixidagi eng mashhur {contracts.length} ta xavfsizlik keyslarini tahlil qilasiz, zaifliklarni ekspluatatsiya
             qilib isbotlaysiz hamda xalqaro standartlar asosida xavfsiz patchlar ishlab chiqasiz.
           </p>
 
@@ -197,7 +197,7 @@ export const IntroOverviewTab: React.FC<IntroOverviewTabProps> = ({
           <div>
             <h3 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
               <ShieldAlert className="w-5 h-5 text-rose-400" />
-              Laboratoriyada Tahlil Qilinadigan 5 Ta Real Keys (Smart-Kontraktlar):
+              Laboratoriyada Tahlil Qilinadigan {contracts.length} Ta Real Keys (Smart-Kontraktlar):
             </h3>
             <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
               Har bir shartnoma tarixdagi real xakerlik hujumlari va yo‘qotishlarga asoslangan

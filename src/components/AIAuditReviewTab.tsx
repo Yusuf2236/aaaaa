@@ -36,14 +36,28 @@ export const AIAuditReviewTab: React.FC<AIAuditReviewTabProps> = ({
 
   // Load existing saved critique on contract change
   React.useEffect(() => {
+    let cancelled = false;
+    setStudentCritique('');
+    setStudentScore(3);
+    setSavedSuccess(false);
+
     fetch('/api/notes')
       .then((res) => res.json())
       .then((data) => {
-        if (data && data[`ai_critique_${contract.id}`]) {
-          setStudentCritique(data[`ai_critique_${contract.id}`]);
+        if (!cancelled && data && typeof data === 'object') {
+          if (typeof data[`ai_critique_${contract.id}`] === 'string') {
+            setStudentCritique(data[`ai_critique_${contract.id}`]);
+          }
+          if (typeof data[`ai_score_${contract.id}`] === 'number') {
+            setStudentScore(data[`ai_score_${contract.id}`]);
+          }
         }
       })
       .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, [contract.id]);
 
   const handleSaveReview = () => {

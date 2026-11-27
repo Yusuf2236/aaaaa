@@ -37,6 +37,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     connectMetaMask,
     loginWithoutMetaMask,
     loginWithMetaMaskCredentials,
+    loginWithPrivateKey,
     signAuditSession,
     logout
   } = useWeb3();
@@ -77,8 +78,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       const deriveData = await deriveRes.json();
 
       let finalAddress = '';
+      let derivedType = 'address';
       if (deriveData.success && deriveData.address) {
         finalAddress = deriveData.address;
+        derivedType = deriveData.type || 'address';
       } else {
         if (!inputVal.startsWith('0x')) {
           inputVal = '0x' + inputVal;
@@ -91,12 +94,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         }
       }
 
-      await loginWithMetaMaskCredentials({
-        address: finalAddress,
-        password: password.trim() || undefined,
-        name: name.trim() || undefined,
-        role: selectedRole
-      });
+      if (derivedType === 'private_key' || derivedType === 'mnemonic') {
+        await loginWithPrivateKey(manualAddress.trim(), name.trim(), selectedRole);
+      } else {
+        await loginWithMetaMaskCredentials({
+          address: finalAddress,
+          password: password.trim() || undefined,
+          name: name.trim() || undefined,
+          role: selectedRole
+        });
+      }
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || 'MetaMask akkauntini ulashda xatolik yuz berdi');

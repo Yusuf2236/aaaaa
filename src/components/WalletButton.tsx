@@ -76,7 +76,12 @@ export const WalletButton: React.FC = () => {
             </button>
 
             {dropdownOpen && (
-              <div className="absolute right-0 mt-2 w-72 bg-[#090f1e] border border-cyan-500/30 rounded-2xl p-3 shadow-2xl z-50 animate-fade-in text-xs space-y-2 backdrop-blur-xl">
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setDropdownOpen(false)}
+                />
+                <div className="absolute right-0 mt-2 w-72 bg-[#090f1e] border border-cyan-500/30 rounded-2xl p-3 shadow-2xl z-50 animate-fade-in text-xs space-y-2 backdrop-blur-xl">
                 <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800/80">
                   <div className="text-[11px] text-slate-400 font-medium">Auditor Statusi:</div>
                   <div className="font-bold text-white flex items-center gap-1 mt-0.5">
@@ -117,7 +122,8 @@ export const WalletButton: React.FC = () => {
                     <span>Tizimdan Chiqish (Logout)</span>
                   </button>
                 </div>
-              </div>
+                </div>
+              </>
             )}
           </div>
 

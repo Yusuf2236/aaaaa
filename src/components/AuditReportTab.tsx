@@ -37,10 +37,24 @@ export const AuditReportTab: React.FC<AuditReportTabProps> = ({
   });
 
   const generateMarkdownReport = () => {
+    const auditorDisplay = account
+      ? `${user?.name || 'Auditor'} (${account}) — ${auditorRole}`
+      : 'Smart-Contract Security Research Group (Anonim)';
+    const deployedSection =
+      deployedContracts.length > 0
+        ? `\n---\n\n## 4. BLOKCHEYNGA JOYLASHTIRILGAN KONTRAKTLAR\n\n| Kontrakt | Tarmoq | Manzil | Tx Hash | Blok |\n|---|---|---|---|---|\n${deployedContracts
+            .map(
+              (d) =>
+                `| ${d.contractName} | ${d.networkName} | \`${d.deployedAddress}\` | \`${d.txHash}\` | #${d.blockNumber} |`
+            )
+            .join('\n')}\n`
+        : '';
+
     return `# SMART-KONTRAKT XAVFSIZLIK AUDITI PROFESSIONAL HISOBOTI
 **Audit Laboratoriyasi:** A23, A16, A8 · TN2, TN4  
 **Audit Sanasi:** ${auditDate}  
-**Auditor:** Smart-Contract Security Research Group  
+**Auditor:** ${auditorDisplay}  
+**Imzo Holati:** ${isSigned ? `Kriptografik Imzolangan (${signature?.slice(0, 14)}...)` : 'Imzolanmagan'}  
 **Xavfsizlik Standarti:** SWC Registry, OWASP Smart Contract Top 10, ConsenSys Diligence  
 
 ---
@@ -81,7 +95,7 @@ ${contracts
 - **Tavsif:** ${c.findings[0]?.description}
 - **Zarar (Impact):** ${c.findings[0]?.impact}
 - **Ildiz Sababi:** ${c.findings[0]?.rootCause}
-
+${studentNotes[c.id] ? `- **Auditor Eslatmasi:** ${studentNotes[c.id]}\n` : ''}
 #### Ekspluatatsiya Testi (Proof of Concept):
 \`\`\`solidity
 ${c.exploitScenario.testCode}
@@ -94,10 +108,10 @@ ${c.fixedCode}
 `
   )
   .join('\n\n---\n\n')}
-
+${deployedSection}
 ---
 
-## 4. XULOSA VA AMALIY TAVSIYALAR
+## ${deployedContracts.length > 0 ? '5' : '4'}. XULOSA VA AMALIY TAVSIYALAR
 - Joylashtirilgan smart-kontraktlarni tarmoqda o'zgartirib bo'lmaganligi sababli, deploydan oldin Foundry va Slither orqali 100% test qamrovi shart.
 - AI vositalari qo'shimcha skaner sifatida foydali, ammo ularning o'tkazib yuborishlari (false negatives) va eski tavsiyalari sababli insoniy auditor nazoratisiz deployment qilish qat'iyan taqiqlanadi.
 `;
@@ -251,7 +265,15 @@ ${c.fixedCode}
                       <td className="py-3.5 px-4 font-black text-white">{c.fileName}</td>
                       <td className="py-3.5 px-4 text-slate-400 font-medium">{f?.swcId} / {f?.cweId}</td>
                       <td className="py-3.5 px-4">
-                        <span className="px-2.5 py-0.5 rounded-full font-black text-xs bg-rose-950/80 text-rose-400 border border-rose-500/40">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full font-black text-xs border ${
+                            c.severity === 'CRITICAL'
+                              ? 'bg-rose-950/80 text-rose-400 border-rose-500/40'
+                              : c.severity === 'HIGH'
+                              ? 'bg-amber-950/80 text-amber-400 border-amber-500/40'
+                              : 'bg-cyan-950/80 text-cyan-400 border-cyan-500/40'
+                          }`}
+                        >
                           {c.severity}
                         </span>
                       </td>
@@ -348,28 +370,40 @@ ${c.fixedCode}
                         <td className="py-3 px-3.5 font-bold text-cyan-300">{dep.contractName}</td>
                         <td className="py-3 px-3.5 text-slate-300">{dep.networkName.split(' ')[0]}</td>
                         <td className="py-3 px-3.5 text-white font-bold">
-                          <a
-                            href={`${explorerBase}/address/${dep.deployedAddress}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-cyan-400 hover:underline inline-flex items-center gap-1 font-mono"
-                            title="Blokcheyn skanerida ko‘rish"
-                          >
-                            <span>{dep.deployedAddress.slice(0, 10)}...{dep.deployedAddress.slice(-6)}</span>
-                            <ExternalLink className="w-3 h-3 text-cyan-400" />
-                          </a>
+                          {dep.isRealOnChain && dep.networkId !== '0x7a69' && dep.deployedAddress.startsWith('0x') ? (
+                            <a
+                              href={`${explorerBase}/address/${dep.deployedAddress}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-cyan-400 hover:underline inline-flex items-center gap-1 font-mono"
+                              title="Blokcheyn skanerida ko‘rish"
+                            >
+                              <span>{dep.deployedAddress.slice(0, 10)}...{dep.deployedAddress.slice(-6)}</span>
+                              <ExternalLink className="w-3 h-3 text-cyan-400" />
+                            </a>
+                          ) : (
+                            <span className="text-slate-300 font-mono">
+                              {dep.deployedAddress.startsWith('0x')
+                                ? `${dep.deployedAddress.slice(0, 10)}...${dep.deployedAddress.slice(-6)}`
+                                : dep.deployedAddress}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-3.5 text-slate-400 font-mono">
-                          <a
-                            href={`${explorerBase}/tx/${dep.txHash}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-slate-400 hover:text-cyan-300 hover:underline inline-flex items-center gap-1"
-                            title="Tranzaksiyani skanerda ko‘rish"
-                          >
+                          {dep.isRealOnChain && dep.networkId !== '0x7a69' ? (
+                            <a
+                              href={`${explorerBase}/tx/${dep.txHash}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-slate-400 hover:text-cyan-300 hover:underline inline-flex items-center gap-1"
+                              title="Tranzaksiyani skanerda ko‘rish"
+                            >
+                              <span>{dep.txHash.slice(0, 12)}...</span>
+                              <ExternalLink className="w-3 h-3 text-slate-500" />
+                            </a>
+                          ) : (
                             <span>{dep.txHash.slice(0, 12)}...</span>
-                            <ExternalLink className="w-3 h-3 text-slate-500" />
-                          </a>
+                          )}
                         </td>
                         <td className="py-3 px-3.5 text-emerald-400 font-bold">#{dep.blockNumber}</td>
                         <td className="py-3 px-3.5 text-emerald-400 font-bold">✓ Tasdiqlangan</td>

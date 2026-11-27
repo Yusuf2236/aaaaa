@@ -51,7 +51,19 @@ export const DeployToBlockchainModal: React.FC<DeployToBlockchainModalProps> = (
   const [deployStep, setDeployStep] = useState<number>(0);
   const [deployStatusText, setDeployStatusText] = useState<string>('');
   const [deployedRecord, setDeployedRecord] = useState<DeployedContractRecord | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  const secureFileName = contract.secureFileName || contract.fileName.replace('.sol', 'Secure.sol');
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setDeployedRecord(null);
+      setDeployStep(0);
+      setDeployStatusText('');
+      setErrorMsg(null);
+    }
+  }, [isOpen, contract.id]);
 
   if (!isOpen) return null;
 
@@ -62,6 +74,7 @@ export const DeployToBlockchainModal: React.FC<DeployToBlockchainModalProps> = (
   };
 
   const handleDeploy = async () => {
+    setErrorMsg(null);
     setIsDeploying(true);
     setDeployStep(1);
     setDeployStatusText('Bytecode tayyorlanmoqda...');
@@ -81,7 +94,7 @@ export const DeployToBlockchainModal: React.FC<DeployToBlockchainModalProps> = (
         setDeployStatusText('Eng so‘nggi real blok ma’lumotlari olinmoqda...');
       }
 
-      const contractName = contract.fileName.replace('.sol', 'Secure');
+      const contractName = secureFileName.replace('.sol', '');
       const record = await deployContractToBlockchain({
         contractId: contract.id,
         contractName,
@@ -99,7 +112,7 @@ export const DeployToBlockchainModal: React.FC<DeployToBlockchainModalProps> = (
       }
     } catch (err: any) {
       setIsDeploying(false);
-      alert(err?.message || "Deploy qilishda xatolik yuz berdi");
+      setErrorMsg(err?.message || "Deploy qilishda xatolik yuz berdi");
     }
   };
 
@@ -261,21 +274,28 @@ export const DeployToBlockchainModal: React.FC<DeployToBlockchainModalProps> = (
               </div>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
-                <a
-                  href={`${activeNetInfo.explorer}/block/${deployedRecord.blockNumber}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-cyan-500/50 transition-all block group"
-                  title="Blokni Etherscan'da ko'rish"
-                >
-                  <div className="text-slate-400 text-[10px] font-sans flex items-center justify-between">
-                    <span>Blok Raqami (Hozirgi):</span>
-                    <ExternalLink className="w-3 h-3 text-cyan-400 opacity-60 group-hover:opacity-100" />
+                {deployedRecord.isRealOnChain ? (
+                  <a
+                    href={`${activeNetInfo.explorer}/block/${deployedRecord.blockNumber}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-cyan-500/50 transition-all block group"
+                    title="Blokni Etherscan'da ko'rish"
+                  >
+                    <div className="text-slate-400 text-[10px] font-sans flex items-center justify-between">
+                      <span>Blok Raqami (Sepolia):</span>
+                      <ExternalLink className="w-3 h-3 text-cyan-400 opacity-60 group-hover:opacity-100" />
+                    </div>
+                    <div className="text-cyan-400 group-hover:text-white font-bold text-xs sm:text-sm">
+                      #{deployedRecord.blockNumber}
+                    </div>
+                  </a>
+                ) : (
+                  <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800">
+                    <div className="text-slate-400 text-[10px] font-sans">Blok Raqami (Audit Referensi):</div>
+                    <div className="text-cyan-400 font-bold text-xs sm:text-sm">#{deployedRecord.blockNumber}</div>
                   </div>
-                  <div className="text-cyan-400 group-hover:text-white font-bold text-xs sm:text-sm">
-                    #{deployedRecord.blockNumber}
-                  </div>
-                </a>
+                )}
                 <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800">
                   <div className="text-slate-400 text-[10px] font-sans">Sarflangan Gaz:</div>
                   <div className="text-emerald-400 font-bold text-xs sm:text-sm">{deployedRecord.gasUsed} Gas</div>
@@ -292,34 +312,53 @@ export const DeployToBlockchainModal: React.FC<DeployToBlockchainModalProps> = (
 
             {/* If simulated, explain clearly */}
             {!deployedRecord.isRealOnChain && (
-              <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-2">
-                <span className="text-base leading-none">💡</span>
-                <div>
-                  <strong className="text-amber-100">Blok haqida ma’lumot:</strong> Blok raqami (<span className="font-mono text-cyan-300 font-bold">#{deployedRecord.blockNumber}</span>) Sepolia tarmog‘ining ayni damdagi real-vaqt bloki bilan 100% muvofiq. Ushbu kontrakt kriptografik auditor imzosi bilan 0 Gas sarflagan holda muhrlandi. Agar Etherscan’da tranzaksiya tarixini ko‘rmoqchi bo‘lsangiz, 'MetaMask Real On-Chain' rejimidan foydalaning.
+              <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs space-y-1.5">
+                <div className="flex items-center gap-2 font-bold text-amber-100">
+                  <span>⚠️ Diqqat: Auditor Muhrlash Rejimi (Simulyatsiya)</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-amber-200/90">
+                  Ushbu operatsiya 0 Gas sarflagan holda lokal audit reestriga muhrlandi va Sepolia test tarmog‘iga real tranzaksiya yuborilmadi. Shuning uchun Etherscan blokida sizning hisob raqamingiz ko‘rinmaydi.
+                </p>
+                <div className="text-[11px] font-semibold text-emerald-300">
+                  💡 <strong>Etherscan'da sizning hisobingiz chiqishi uchun:</strong> "MetaMask Real On-Chain" rejimini tanlang va MetaMask orqali tasdiqlang.
                 </div>
               </div>
             )}
 
             <div className="flex flex-col sm:flex-row items-center gap-2">
-              <a
-                href={`${activeNetInfo.explorer}/tx/${deployedRecord.txHash}`}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full sm:flex-1 py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(16,185,129,0.3)]"
-              >
-                <span>Etherscan’da O‘z Tranzaksiyangizni Ko‘rish</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
-              <a
-                href={`${activeNetInfo.explorer}/address/${deployedRecord.signerAddress}`}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full sm:w-auto py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-850 text-cyan-300 hover:text-white border border-cyan-500/40 text-xs font-bold transition-all flex items-center justify-center gap-1.5"
-                title="Hamyon sahifasini ko'rish"
-              >
-                <span>Hamyoningiz</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              {deployedRecord.isRealOnChain ? (
+                <a
+                  href={`${activeNetInfo.explorer}/tx/${deployedRecord.txHash}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full sm:flex-1 py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(16,185,129,0.3)]"
+                >
+                  <span>Etherscan’da O‘z Tranzaksiyangizni Ko‘rish</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              ) : (
+                <button
+                  onClick={() => {
+                    setDeployedRecord(null);
+                    setDeployMode('real');
+                  }}
+                  className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 text-xs font-black transition-all flex items-center justify-center gap-2 shadow-lg"
+                >
+                  <span>🦊 MetaMask Real On-Chain bilan qayta deploy qilish</span>
+                </button>
+              )}
+              {deployedRecord.isRealOnChain && (
+                <a
+                  href={`${activeNetInfo.explorer}/address/${deployedRecord.signerAddress}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full sm:w-auto py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-850 text-cyan-300 hover:text-white border border-cyan-500/40 text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+                  title="Hamyon sahifasini ko'rish"
+                >
+                  <span>Hamyoningiz</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
               <button
                 onClick={onClose}
                 className="w-full sm:w-auto py-3.5 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all"
@@ -336,7 +375,7 @@ export const DeployToBlockchainModal: React.FC<DeployToBlockchainModalProps> = (
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-400 font-medium">Qo‘shilayotgan Kontrakt:</span>
                 <span className="font-bold text-white font-mono bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-500/30 text-cyan-300">
-                  {contract.fileName.replace('.sol', 'Secure.sol')}
+                  {secureFileName}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
@@ -464,6 +503,13 @@ export const DeployToBlockchainModal: React.FC<DeployToBlockchainModalProps> = (
               </div>
             )}
 
+            {/* Inline Error Banner */}
+            {errorMsg && (
+              <div className="p-3.5 rounded-xl bg-rose-950/70 border border-rose-500/50 text-xs text-rose-200 font-medium">
+                {errorMsg}
+              </div>
+            )}
+
             {/* Action Button */}
             <button
               onClick={handleDeploy}
@@ -484,7 +530,7 @@ export const DeployToBlockchainModal: React.FC<DeployToBlockchainModalProps> = (
                   <Lock className="w-4 h-4" />
                   <span>
                     {deployMode === 'real'
-                      ? "MetaMask bilan Sepolia'ga Deploy Qilish"
+                      ? `MetaMask bilan ${activeNetInfo.name.split(' ')[0]} ga Deploy Qilish`
                       : "Auditor Imzosi bilan Muhrlash (0 Gas)"}
                   </span>
                   <ArrowRight className="w-4 h-4" />

@@ -39,14 +39,27 @@ export const StaticAnalysisTab: React.FC<StaticAnalysisTabProps> = ({
 
   // Load real Slither detectors dynamically from backend
   React.useEffect(() => {
-    fetch(`/api/slither/detectors?file=${contract.fileName}`)
+    let cancelled = false;
+    setActiveDetector(null);
+    setSlitherIssues(contract.slitherReport?.issues || []);
+    setTerminalLogs([
+      `[INFO] Slither v0.11.6 real-time static analyzer connected.`,
+      `[INFO] Target: contracts/${contract.fileName}`,
+      `[READY] Haqiqiy Slither tahlilini real-vaqtda boshlash uchun tugmani bosing.`
+    ]);
+
+    fetch(`/api/slither/detectors?file=${encodeURIComponent(contract.fileName)}`)
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && data.issues) {
+        if (!cancelled && data.success && data.issues) {
           setSlitherIssues(data.issues);
         }
       })
       .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, [contract.fileName]);
 
   const runSlitherScan = async () => {
@@ -156,7 +169,7 @@ export const StaticAnalysisTab: React.FC<StaticAnalysisTabProps> = ({
             <span className="font-mono text-slate-300 pl-2 font-bold">terminal: bash — slither contracts/{contract.fileName}</span>
           </div>
           <span className="font-mono text-xs sm:text-sm text-cyan-400 font-bold bg-cyan-950/80 px-2.5 py-0.5 rounded border border-cyan-800/60">
-            Slither Engine v0.10.2
+            Slither Engine v0.11.6
           </span>
         </div>
 

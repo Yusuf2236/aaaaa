@@ -24,13 +24,15 @@ interface FixAndVerifyTabProps {
   onFixVerified: (contractId: string) => void;
   isVerified: boolean;
   onDeploySuccess?: (record: DeployedContractRecord) => void;
+  onFixedCodeUpdated?: (contractId: string, newCode: string) => void;
 }
 
 export const FixAndVerifyTab: React.FC<FixAndVerifyTabProps> = ({
   contract,
   onFixVerified,
   isVerified,
-  onDeploySuccess
+  onDeploySuccess,
+  onFixedCodeUpdated
 }) => {
   const [isRunning, setIsRunning] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(
@@ -40,13 +42,22 @@ export const FixAndVerifyTab: React.FC<FixAndVerifyTabProps> = ({
   const [isDeployModalOpen, setIsDeployModalOpen] = useState(false);
 
   const scenario = contract.exploitScenario || ({} as any);
+  const secureFileName = contract.secureFileName || contract.fileName.replace('.sol', 'Secure.sol');
+
+  React.useEffect(() => {
+    setIsRunning(false);
+    setLiveLogs([]);
+    setTestResult(
+      isVerified ? contract.exploitScenario?.finalStatePatched?.result || 'Muvaffaqiyatli tasdiqlandi' : null
+    );
+  }, [contract.id]);
 
   const runPatchVerification = async () => {
     setIsRunning(true);
     setTestResult(null);
     setLiveLogs([
       `[FOUNDRY ENGINE] Xavfsiz patch tekshiruvi (Foundry forge test) ishga tushirilmoqda...`,
-      `[TARGET] contracts/${contract.fileName.replace('.sol', 'Secure.sol')}`
+      `[TARGET] contracts/${secureFileName}`
     ]);
 
     await streamRealtimeCommand(
@@ -61,14 +72,22 @@ export const FixAndVerifyTab: React.FC<FixAndVerifyTabProps> = ({
         },
         onDone: (exitCode) => {
           setIsRunning(false);
-          setTestResult(scenario?.finalStatePatched?.result || 'Exploit to‘liq bloklandi va xavfsiz patch tasdiqlandi!');
-          setLiveLogs((prev) => [
-            ...prev,
-            `------------------------------------------------------------`,
-            `[FINISHED] Test muvaffaqiyatli o'tdi (Exit Code: ${exitCode}).`,
-            `[VERIFIED] Exploit to'liq bloklandi va xavfsiz patch tasdiqlandi!`
-          ]);
-          onFixVerified(contract.id);
+          if (exitCode === 0) {
+            setTestResult(scenario?.finalStatePatched?.result || 'Exploit to‘liq bloklandi va xavfsiz patch tasdiqlandi!');
+            setLiveLogs((prev) => [
+              ...prev,
+              `------------------------------------------------------------`,
+              `[FINISHED] Test muvaffaqiyatli o'tdi (Exit Code: 0).`,
+              `[VERIFIED] Exploit to'liq bloklandi va xavfsiz patch tasdiqlandi!`
+            ]);
+            onFixVerified(contract.id);
+          } else {
+            setLiveLogs((prev) => [
+              ...prev,
+              `------------------------------------------------------------`,
+              `[ERROR] Patch testi muvaffaqiyatsiz tugadi (Exit Code: ${exitCode}).`
+            ]);
+          }
         },
         onError: (err) => {
           setIsRunning(false);
@@ -243,10 +262,11 @@ export const FixAndVerifyTab: React.FC<FixAndVerifyTabProps> = ({
           </div>
           <CodeViewer
             code={contract.fixedCode}
-            title={`${contract.fileName.replace('.sol', 'Secure.sol')}`}
+            title={secureFileName}
             language="solidity"
             badge="Tuzatilgan Versiya"
             badgeType="success"
+            onCodeSaved={(newCode) => onFixedCodeUpdated?.(contract.id, newCode)}
           />
         </div>
       </div>

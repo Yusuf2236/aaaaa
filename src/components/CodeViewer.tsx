@@ -22,6 +22,7 @@ interface CodeViewerProps {
   badge?: string;
   badgeType?: 'danger' | 'success' | 'info';
   editable?: boolean;
+  allowAuditRun?: boolean;
   onOpenRemix?: () => void;
   onCodeSaved?: (newCode: string) => void;
   onAuditRun?: (newVulnerableLines: number[], issues: any[]) => void;
@@ -35,6 +36,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
   badge,
   badgeType = 'info',
   editable = true,
+  allowAuditRun = true,
   onOpenRemix,
   onCodeSaved,
   onAuditRun
@@ -75,7 +77,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
     setSaveStatus({ type: null, message: '' });
 
     try {
-      const cleanFileName = title.replace(' (Zaif)', '').replace(' (Secure)', '').trim();
+      const cleanFileName = title.replace(/\s*\((Zaif|Secure)\)\s*/g, '').trim();
       const res = await fetch('/api/contracts/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -115,7 +117,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
     setSaveStatus({ type: null, message: '' });
 
     try {
-      const cleanFileName = title.replace(' (Zaif)', '').replace(' (Secure)', '').trim();
+      const cleanFileName = title.replace(/\s*\((Zaif|Secure)\)\s*/g, '').trim();
       const res = await fetch('/api/audit/scan-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -246,24 +248,26 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
         {/* Action Controls */}
         <div className="flex items-center space-x-2">
           {/* RUN / AUDIT BUTTON */}
-          <button
-            onClick={handleRunAudit}
-            disabled={isRunningAudit || isSaving}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-slate-950 font-black text-[11px] shadow-[0_0_15px_rgba(244,63,94,0.35)] transition-all hover:scale-105 active:scale-95 disabled:opacity-50"
-            title="Kodni run qilib, barcha zaifliklarni qizil rang bilan aniqlash"
-          >
-            {isRunningAudit ? (
-              <>
-                <Cpu className="w-3.5 h-3.5 animate-spin" />
-                <span>Run qilinmoqda...</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5 fill-slate-950" />
-                <span>▶ Run / Audit</span>
-              </>
-            )}
-          </button>
+          {allowAuditRun && (
+            <button
+              onClick={handleRunAudit}
+              disabled={isRunningAudit || isSaving}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-slate-950 font-black text-[11px] shadow-[0_0_15px_rgba(244,63,94,0.35)] transition-all hover:scale-105 active:scale-95 disabled:opacity-50"
+              title="Kodni run qilib, barcha zaifliklarni qizil rang bilan aniqlash"
+            >
+              {isRunningAudit ? (
+                <>
+                  <Cpu className="w-3.5 h-3.5 animate-spin" />
+                  <span>Run qilinmoqda...</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5 fill-slate-950" />
+                  <span>▶ Run / Audit</span>
+                </>
+              )}
+            </button>
+          )}
 
           {editable && (
             <button

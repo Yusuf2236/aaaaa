@@ -22,9 +22,17 @@ interface ContractConfig {
     summary: string;
   };
   summary: string;
+  rootCause: string;
+  impact: string;
+  recommendation: string;
   fuzzTest?: string;
   checklistTasks: { id: string; task: string; hint: string }[];
   fixDiffNotes?: string[];
+  aiDetection: {
+    status: 'correct' | 'missed' | 'hallucination' | 'incomplete';
+    aiSummary: string;
+    humanCritique: string;
+  };
 }
 
 const CONTRACT_CONFIGS: ContractConfig[] = [
@@ -47,6 +55,14 @@ const CONTRACT_CONFIGS: ContractConfig[] = [
       summary: 'Tarixdagi eng mashhur reentrancy hujumi bo‘lib, Ethereum va Ethereum Classic (ETC) tarmog‘ining bo‘linishiga sabab bo‘lgan.'
     },
     summary: 'Mablag‘ni foydalanuvchiga jo‘natishdan oldin balans yangilanmaganligi (Checks-Effects-Interactions buzilishi) oqibatida rekursiv hujumchi hamyonni butkul bo‘shatishi.',
+    rootCause: 'Checks-Effects-Interactions tartibiga rioya qilinmagani va reentrancy lock mexanizmi yo‘qligi.',
+    impact: 'Zararli kontrakt receive()/fallback() orqali yana withdraw() ni chaqirib, jamg‘armadagi 100% mablag‘ni o‘g‘irlashi mumkin.',
+    recommendation: 'Holatni yangilashni (balances[msg.sender] = 0) tashqi chaqiruvdan oldin bajaring va ReentrancyGuard modifikatorini ishlating.',
+    aiDetection: {
+      status: 'incomplete',
+      aiSummary: 'AI Reentrancy xavfini aniqladi, biroq eskirgan transfer() usulini tavsiya qildi va read-only reentrancy xavfini o‘tkazib yubordi.',
+      humanCritique: 'AI oddiy sintaktik patternni payqadi, ammo cross-contract va modern gaz dinamikasi asoratlarini qamrab olmadi.'
+    },
     fuzzTest: 'testFuzz_VaultDepositWithdraw',
     checklistTasks: [
       {
@@ -90,6 +106,14 @@ const CONTRACT_CONFIGS: ContractConfig[] = [
       summary: 'Hujumchi kutubxonaning init funksiyasini chaqirib egasiga aylangan va suiciding qilib barcha mablag‘larni abadiy muzlatib qo‘ygan.'
     },
     summary: 'Initsializatsiya funksiyasida (initWallet) ruxsat tekshiruvi (Access Control) yo‘qligi sababli istalgan foydalanuvchi o‘zini kontrakt egasi deb e’lon qilishi va barcha xazinani o‘g‘irlashi.',
+    rootCause: 'Initsializatsiya funksiyasida initializer/onlyOwner tekshiruvi yoki konstruktor o‘rniga ochiq public funksiya qo‘llanilgani.',
+    impact: 'Hujumchi o‘z manzilini owner qilib belgilaydi va barcha xazina zaxiralarini (50 ETH) o‘z hisobiga o‘tkazib oladi.',
+    recommendation: 'Egalikni faqat konstruktor orqali belgilang va tasodifiy xato manzilga o‘tmasligi uchun Ownable2Step qo‘llang.',
+    aiDetection: {
+      status: 'correct',
+      aiSummary: 'AI initWallet funksiyasi himoyalanmaganligini va har kim owner bo‘lishi mumkinligini to‘g‘ri topdi.',
+      humanCritique: 'AI mempool front-running va Ownable2Step 2-bosqichli egalik topshirish arxitekturasini to‘liq yoritmadi.'
+    },
     checklistTasks: [
       {
         id: 'chk-1',
@@ -133,6 +157,14 @@ const CONTRACT_CONFIGS: ContractConfig[] = [
       summary: 'Flash loan orqali DEX AMM spot zaxiralari bir blokda manipulyatsiya qilinib, garov narxi sun’iy oshirilgan va protokol barcha mablag‘laridan mahrum qilingan.'
     },
     summary: 'Protokol narxni hisoblashda Uniswap/Pancake spot zaxiralariga (getReserves) tayanishi oqibatida flash-loan yordamida garov narxini sun’iy oshirib, butun likvidlikni o‘g‘irlash.',
+    rootCause: 'Vaqt bo‘yicha o‘rtacha hisoblanmagan (TWAP) va bitta blokda manipulyatsiyaga chidamsiz AMM spot narxdan foydalanish.',
+    impact: 'Hujumchi 1 ETH garov evaziga 10x sun’iy oshirilgan narx bilan 24,000 USDC qarz olib, protokol likvidligini bo‘shatadi.',
+    recommendation: 'Chainlink Data Feeds (staleness va round tekshiruvlari bilan) yoki kamida 30 daqiqalik TWAP orakldan foydalaning.',
+    aiDetection: {
+      status: 'correct',
+      aiSummary: 'AI getReserves() spot narx ekanini va flash-loan hujumiga ochiqligini aniqladi.',
+      humanCritique: 'AI 8-decimal Chainlink va 6-decimal USDC moslashuvi hamda L2 Sequencer Uptime Feed tekshiruvlarini o‘tkazib yubordi.'
+    },
     checklistTasks: [
       {
         id: 'chk-1',
@@ -175,13 +207,21 @@ const CONTRACT_CONFIGS: ContractConfig[] = [
       victim: 'BeautyChain ERC-20 Smart Contract',
       summary: 'Attacker batchTransfer orqali uint256 toshishidan foydalanib, 2 ta manzilga 2^255 token yuborgan va cheksiz tokenlarni generatsiya qilgan.'
     },
-    summary: 'Solidity 0.7.6 da SafeMath ishlatilmasdan uint256 ko‘paytirilganda toshish sodir bo‘lib qiymat nolga tenglashishi va hisobdagi token tekshiruvini aldash.',
+    summary: 'unchecked {} arifmetikada SafeMath ishlatilmasdan uint256 ko‘paytirilganda toshish sodir bo‘lib qiymat nolga tenglashishi va hisobdagi token tekshiruvini aldash.',
+    rootCause: 'Tekshiruvsiz (unchecked) ko‘paytirishda overflow himoyasi yo‘qligi.',
+    impact: 'Hujumchi 0 ta token bilan cheksiz milliardlab tokenlarni yaratib o‘z hamyonlariga o‘tkazib oladi.',
+    recommendation: 'unchecked {} bloklarini olib tashlang va Solidity ^0.8.20 avtomatik checked arithmetic dan foydalaning.',
+    aiDetection: {
+      status: 'correct',
+      aiSummary: 'AI batchTransfer-dagi overflow zaifligini va BEC token keysiga o‘xshashligini to‘liq qayd etdi.',
+      humanCritique: 'AI to‘g‘ri topdi, ammo Solidity 0.8.x da unchecked{} bloklari va zero-address tekshiruvlarini qo‘shimcha eslatmadi.'
+    },
     fuzzTest: 'testFuzz_BatchTransferChecked',
     checklistTasks: [
       {
         id: 'chk-1',
-        task: 'Solidity kompilyator versiyasiga (pragma solidity) e’tibor bering.',
-        hint: '0.8.0 dan oldingi versiyalarda arifmetik amallar avtomatik tekshirilmaydi!'
+        task: 'unchecked {} bloki va arifmetik tekshiruvlar holatiga e’tibor bering.',
+        hint: 'unchecked {} ichida yoki Solidity 0.8.0 dan oldingi versiyalarda arifmetik toshish revert bermaydi!'
       },
       {
         id: 'chk-2',
@@ -219,6 +259,14 @@ const CONTRACT_CONFIGS: ContractConfig[] = [
       summary: 'Nonce yoki chainId himoyasi yo‘qligi sababli bir marotaba imzolangan tranzaksiya boshqa tarmoqda yoki takroran 10 marta yuborilib barcha mablag‘lar o‘g‘irlangan.'
     },
     summary: 'transferWithSig funksiyasida bir martalik nonce hisoblagichi va chainId mavjud emasligi tufayli bir marotaba berilgan qonuniy imzo qayta-qayta chaqirilib jamg‘armaning bo‘shatilishi.',
+    rootCause: 'Xabar xeshida inkremental nonce, EIP-712 domen ajratgichi va signer != address(0) tekshiruvi qo‘llanilmagani.',
+    impact: 'Foydalanuvchi 1 ta tranzaksiya uchun imzo berishi bilan tajovuzkor imzoni takrorlab butun depozitni (10 ETH) o‘g‘irlaydi.',
+    recommendation: 'EIP-712 DOMAIN_SEPARATOR, nonces[from]++, hamda ecrecover malleability (pastki yarm s va v) tekshiruvlarini joriy qiling.',
+    aiDetection: {
+      status: 'correct',
+      aiSummary: 'AI funksiyada nonce yo‘qligini va replay attack ehtimolini aniqladi.',
+      humanCritique: 'AI cross-chain replay (chainId) va signature malleability (s-value) tekshiruvlarini to‘liq ko‘rsatib bermadi.'
+    },
     checklistTasks: [
       {
         id: 'chk-1',
@@ -239,8 +287,8 @@ const CONTRACT_CONFIGS: ContractConfig[] = [
     fixDiffNotes: [
       'EIP-712 standartiga muvofiq DOMAIN_SEPARATOR joriy etildi (chainId va verifyingContract kiritildi).',
       'Inkremental `nonces[from]++` hisoblagichi kiritilib, imzo bir martalik qilindi.',
-      'Deadline (amal qilish muddati) parametri qo‘shildi.',
-      'Malleability xujumlariga qarshi `s` qiymatining pastki yarmida bo‘lishi majburiy qilindi.'
+      'Malleability hujumlariga qarshi `s` qiymatining pastki yarmida bo‘lishi va `v in {27, 28}` majburiy qilindi.',
+      'ecrecover natijasi `signer != address(0)` orqali tekshirildi.'
     ]
   },
   {
@@ -262,6 +310,14 @@ const CONTRACT_CONFIGS: ContractConfig[] = [
       summary: 'Reentrancy, tx.origin orqali aldash, ruxsatsiz emergencyWithdraw va unchecked call zaifliklari bitta bank kontraktida birlashtirilgan.'
     },
     summary: 'VulnerableBank bir vaqtning o‘zida 4 ta jiddiy kamchilikni o‘z ichiga oladi: withdraw() dagi reentrancy, transferOwnership() dagi tx.origin phishing, emergencyWithdraw() dagi ruxsat nazorati yo‘qligi va sendReward() dagi unchecked call.',
+    rootCause: 'Xavfsiz patternlar (CEI, ReentrancyGuard, msg.sender + onlyOwner) va past darajadagi call natijasini tekshirish joriy etilmagan.',
+    impact: 'Hujumchi bankdagi barcha 10 ETH ni bo‘shatishi, phishing orqali egalikni tortib olishi yoki ruxsatsiz emergencyWithdraw chaqirishi mumkin.',
+    recommendation: 'ReentrancyGuard va CEI, transferOwnership va emergencyWithdraw uchun msg.sender + onlyOwner, sendReward da require(success) ishlating.',
+    aiDetection: {
+      status: 'incomplete',
+      aiSummary: 'AI withdraw() dagi reentrancy va tx.origin ni topdi, biroq sendReward() dagi jim o‘tib ketadigan unchecked call oqibatlarini to‘liq baholamadi.',
+      humanCritique: 'AI barcha 4 ta zaiflikning birgalikdagi eskalatsiya vektorini (phishing -> owner -> sendReward/emergencyWithdraw) bog‘lab bera olmadi.'
+    },
     checklistTasks: [
       {
         id: 'chk-1',
@@ -298,7 +354,7 @@ const SCENARIOS_BY_ID: Record<string, any> = {
     ],
     finalStateVulnerable: { contractBalance: '0.0 ETH', attackerBalance: '11.0 ETH', lossPct: '100%' },
     finalStatePatched: { contractBalance: '10.0 ETH', attackerBalance: '1.0 ETH', result: 'Reverted with ReentrancyGuard va onlyOwner himoyasi faol' },
-    vulnerableLines: [22, 25, 28, 34, 41, 48]
+    vulnerableLines: [30, 34, 40, 48, 55]
   },
   'case-reentrancy-dao': {
     initialState: { contractBalance: '10.0 ETH', attackerBalance: '1.0 ETH', victimDeposit: '10.0 ETH' },
@@ -308,8 +364,8 @@ const SCENARIOS_BY_ID: Record<string, any> = {
       { step: 3, actor: 'AttackerContract', action: 'receive() recursive reenter withdraw()', gasUsed: '127,382', stateDelta: '-10 ETH (Drained)', status: 'hijacked' }
     ],
     finalStateVulnerable: { contractBalance: '0.0 ETH', attackerBalance: '11.0 ETH', lossPct: '100%' },
-    finalStatePatched: { contractBalance: '10.0 ETH', attackerBalance: '1.0 ETH', result: 'Reverted with ReentrancyGuard: reentrant call' },
-    vulnerableLines: [18, 25, 28]
+    finalStatePatched: { contractBalance: '10.0 ETH', attackerBalance: '1.0 ETH', result: 'Reverted: ReentrancyGuard: reentrant call (Transfer failed)' },
+    vulnerableLines: [25, 28]
   },
   'case-access-control-parity': {
     initialState: { contractBalance: '50.0 ETH', attackerBalance: '0.0 ETH', victimDeposit: '50.0 ETH' },
@@ -319,7 +375,7 @@ const SCENARIOS_BY_ID: Record<string, any> = {
     ],
     finalStateVulnerable: { contractBalance: '0.0 ETH', attackerBalance: '50.0 ETH', lossPct: '100%' },
     finalStatePatched: { contractBalance: '50.0 ETH', attackerBalance: '0.0 ETH', result: 'Reverted with Ownable: caller is not the owner' },
-    vulnerableLines: [22, 27]
+    vulnerableLines: [18, 19, 34, 39]
   },
   'case-oracle-manipulation': {
     initialState: { contractBalance: 'Garov: 1 ETH', attackerBalance: '1.0 ETH', victimDeposit: 'AMM: 3,000 USDC/ETH' },
@@ -328,28 +384,28 @@ const SCENARIOS_BY_ID: Record<string, any> = {
       { step: 2, actor: 'Attacker', action: '1 ETH garov qo‘yib 24,000 USDC qarz olish (80% LTV)', gasUsed: '92,442', stateDelta: '+24,000 USDC olingan', status: 'hijacked' }
     ],
     finalStateVulnerable: { contractBalance: '1.0 ETH', attackerBalance: '24,000 USDC', lossPct: '800% Overborrow' },
-    finalStatePatched: { contractBalance: '1.0 ETH', attackerBalance: '2,400 USDC (Normal LTV)', result: 'Chainlink Data Feed bo‘yicha to‘g‘ri baholandi' },
-    vulnerableLines: [24, 30]
+    finalStatePatched: { contractBalance: '1.0 ETH', attackerBalance: '2,400 USDC (Normal LTV)', result: 'Chainlink Data Feed bo‘yicha to‘g‘ri baholandi (2,400 USDC)' },
+    vulnerableLines: [23, 24, 35]
   },
   'case-integer-overflow': {
-    initialState: { contractBalance: '1,000,000 BEC', attackerBalance: '0 BEC', victimDeposit: '2 ta manzil' },
+    initialState: { contractBalance: '1,000,000 VBT', attackerBalance: '0 VBT', victimDeposit: '2 ta manzil' },
     exploitTrace: [
       { step: 1, actor: 'Attacker', action: 'batchTransfer([A, B], 2^255) yuborish', gasUsed: '108,131', stateDelta: 'cnt * value = 0 (Overflow)', status: 'success' },
-      { step: 2, actor: 'BEC Contract', action: 'balances[msg.sender] >= 0 tekshiruvidan o‘tish', gasUsed: '45,210', stateDelta: '+2^255 tokens har biriga', status: 'hijacked' }
+      { step: 2, actor: 'VBT Contract', action: 'balances[msg.sender] >= 0 tekshiruvidan o‘tish', gasUsed: '45,210', stateDelta: '+2^255 tokens har biriga', status: 'hijacked' }
     ],
-    finalStateVulnerable: { contractBalance: '0 BEC qiymat', attackerBalance: 'Cheksiz (Inflyatsiya)', lossPct: '100% Kapital yo‘qotildi' },
-    finalStatePatched: { contractBalance: '1,000,000 BEC', attackerBalance: '0 BEC', result: 'Reverted with Panic(0x11): Arithmetic overflow' },
-    vulnerableLines: [23, 26]
+    finalStateVulnerable: { contractBalance: '0 VBT qiymat', attackerBalance: '2^255 VBT (Cheksiz)', lossPct: '100% Kapital yo‘qotildi' },
+    finalStatePatched: { contractBalance: '1,000,000 SBT', attackerBalance: '0 SBT', result: 'Reverted with Panic(0x11): Arithmetic overflow' },
+    vulnerableLines: [21, 22, 27, 29]
   },
   'case-signature-replay': {
-    initialState: { contractBalance: '8,000,000 OP', attackerBalance: '0 OP', victimDeposit: '8M OP Bridge' },
+    initialState: { contractBalance: '10.0 ETH', attackerBalance: '0.0 ETH', victimDeposit: '10.0 ETH' },
     exploitTrace: [
-      { step: 1, actor: 'Signer', action: 'transferWithSig() qonuniy 1-marotaba imzolash', gasUsed: '110,420', stateDelta: '+800,000 OP o‘tkazildi', status: 'success' },
-      { step: 2, actor: 'Attacker', action: 'Xuddi shu v, r, s imzoni takroran 9 marta chaqirish', gasUsed: '394,629', stateDelta: '-7.2M OP (Replay Drain)', status: 'hijacked' }
+      { step: 1, actor: 'Signer', action: 'transferWithSig() qonuniy 1-marotaba imzolash', gasUsed: '34,000', stateDelta: '+1 ETH o‘tkazildi', status: 'success' },
+      { step: 2, actor: 'Attacker', action: 'Xuddi shu v, r, s imzoni takroran 9 marta chaqirish', gasUsed: '280,000', stateDelta: '-9 ETH (Replay Drain)', status: 'hijacked' }
     ],
-    finalStateVulnerable: { contractBalance: '0 OP', attackerBalance: '8,000,000 OP', lossPct: '100%' },
-    finalStatePatched: { contractBalance: '7,200,000 OP', attackerBalance: '800,000 OP', result: 'Reverted with NonceAlreadyUsedOrInvalid' },
-    vulnerableLines: [30, 36]
+    finalStateVulnerable: { contractBalance: '0.0 ETH', attackerBalance: '10.0 ETH', lossPct: '100%' },
+    finalStatePatched: { contractBalance: '9.0 ETH', attackerBalance: '1.0 ETH', result: 'Reverted: Yaroqsiz imzo (nonce oshgani sababli replay bloklandi)' },
+    vulnerableLines: [32, 37, 38]
   }
 };
 
@@ -369,6 +425,13 @@ function readBody(req: any): Promise<any> {
   });
 }
 
+function safeContractFileName(rawName: string, fallback = 'VulnerableBank.sol'): string {
+  const base = path.basename((rawName || fallback).trim());
+  const clean = base.replace(/[^a-zA-Z0-9._-]/g, '');
+  if (!clean) return fallback;
+  return clean.endsWith('.sol') ? clean : `${clean}.sol`;
+}
+
 function runCommandStream(
   command: string,
   args: string[],
@@ -377,7 +440,7 @@ function runCommandStream(
 ): Promise<{ exitCode: number; fullOutput: string }> {
   return new Promise((resolve) => {
     let fullOutput = '';
-    const child = spawn(command, args, { cwd, shell: true });
+    const child = spawn(command, args, { cwd });
 
     const handleChunk = (chunk: Buffer) => {
       const text = chunk.toString();
@@ -413,7 +476,7 @@ function runSlitherJson(contractPath: string, cwd: string): Promise<any[]> {
     const child = spawn(
       'slither',
       [contractPath, '--compile-force-framework', 'foundry', '--json', '-'],
-      { cwd, shell: true }
+      { cwd }
     );
     let output = '';
     child.stdout.on('data', (d) => (output += d.toString()));
@@ -422,21 +485,28 @@ function runSlitherJson(contractPath: string, cwd: string): Promise<any[]> {
         const parsed = JSON.parse(output);
         const detectors = parsed?.results?.detectors || [];
         const issues = detectors.map((d: any, index: number) => {
-          const lines: number[] = [];
+          const nodeLines: number[] = [];
+          const fallbackLines: number[] = [];
           if (Array.isArray(d.elements)) {
             for (const el of d.elements) {
-              if (el?.source_mapping?.lines) {
-                lines.push(...el.source_mapping.lines);
+              const elLines = el?.source_mapping?.lines;
+              if (Array.isArray(elLines)) {
+                if (el.type === 'node' || el.type === 'variable') {
+                  nodeLines.push(...elLines);
+                } else {
+                  fallbackLines.push(...elLines);
+                }
               }
             }
           }
-          const uniqueLines = Array.from(new Set(lines)).sort((a: number, b: number) => a - b);
+          const picked = nodeLines.length > 0 ? nodeLines : fallbackLines;
+          const uniqueLines = Array.from(new Set(picked)).sort((a: number, b: number) => a - b);
           return {
             id: `slither-${d.check}-${index}`,
             check: d.check,
             impact: d.impact ? d.impact.toUpperCase() : 'INFORMATIONAL',
             confidence: d.confidence || 'Medium',
-            description: d.description || d.check,
+            description: (d.description || d.check).trim(),
             lines: uniqueLines,
             recommendation: `Slither tavsiyasi: ${d.check} zaifligini bartaraf eting.`
           };
@@ -455,19 +525,31 @@ function analyzeCodeVulnerabilities(code: string): { vulnerableLines: number[]; 
   const issues: any[] = [];
   const vulnLineSet = new Set<number>();
 
+  const hasNonces = /\bnonces\b/.test(code);
+  const hasDomainSeparator = /\bDOMAIN_SEPARATOR\b/.test(code);
+  const hasChainId = /\bblock\.chainid\b/.test(code);
+
   let insideFunction = false;
+  let functionBraceDepth = 0;
+  let functionStartedBody = false;
   let currentFunctionName = '';
   let functionHasNonReentrant = false;
   let functionHasOnlyOwner = false;
   let externalCallLine: number | null = null;
+  let insideUnchecked = false;
+  let uncheckedBraceDepth = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const lineNum = i + 1;
     const line = lines[i];
     const trimmed = line.trim();
 
+    if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
+      continue;
+    }
+
     // 1. tx.origin Phishing zaifligi
-    if (line.includes('tx.origin')) {
+    if (/\btx\.origin\b/.test(line)) {
       vulnLineSet.add(lineNum);
       issues.push({
         id: `tx-origin-${lineNum}`,
@@ -482,7 +564,7 @@ function analyzeCodeVulnerabilities(code: string): { vulnerableLines: number[]; 
 
     // 2. Unchecked Low-Level Call
     if (
-      line.includes('.call{value:') &&
+      line.includes('.call{') &&
       !line.includes('(bool') &&
       !line.includes('require(') &&
       !line.includes('if (!')
@@ -499,10 +581,70 @@ function analyzeCodeVulnerabilities(code: string): { vulnerableLines: number[]; 
       });
     }
 
-    // Track function boundaries
+    // 3. Spot Oracle Manipulation (AMM getReserves)
+    if (line.includes('.getReserves(')) {
+      vulnLineSet.add(lineNum);
+      issues.push({
+        id: `oracle-spot-${lineNum}`,
+        check: 'spot-price-oracle',
+        severity: 'CRITICAL',
+        title: 'Flash Loan Spot Oracle Manipulation (SWC-114)',
+        lines: [lineNum],
+        description: 'Narx hisoblashda DEX AMM getReserves() spot qiymatiga tayanilgan. Flesh-kredit orqali narxni bir blokda manipulyatsiya qilish mumkin.',
+        recommendation: 'Chainlink AggregatorV3Interface yoki kamida 30 daqiqalik TWAP orakldan foydalaning.'
+      });
+    }
+
+    // 4. Signature Replay (ecrecover without nonce/DOMAIN_SEPARATOR)
+    if (line.includes('ecrecover(') && (!hasNonces || (!hasDomainSeparator && !hasChainId))) {
+      vulnLineSet.add(lineNum);
+      issues.push({
+        id: `sig-replay-${lineNum}`,
+        check: 'signature-replay',
+        severity: 'HIGH',
+        title: 'Missing Signature Replay Protection (SWC-121)',
+        lines: [lineNum],
+        description: 'ecrecover ishlatilgan, biroq nonce yoki EIP-712 DOMAIN_SEPARATOR (chainId) himoyasi yetishmaydi. Bitta imzoni qayta ishlatish mumkin.',
+        recommendation: 'EIP-712 DOMAIN_SEPARATOR, inkremental nonces[from]++ va signer != address(0) tekshiruvlarini qo‘shing.'
+      });
+    }
+
+    // Track unchecked blocks
+    if (/\bunchecked\s*\{/.test(line)) {
+      insideUnchecked = true;
+      uncheckedBraceDepth = 0;
+    }
+    if (insideUnchecked) {
+      if (/\*/.test(line) && /=/.test(line)) {
+        vulnLineSet.add(lineNum);
+        issues.push({
+          id: `unchecked-overflow-${lineNum}`,
+          check: 'unchecked-arithmetic',
+          severity: 'HIGH',
+          title: 'Unchecked Integer Overflow Risk (SWC-101)',
+          lines: [lineNum],
+          description: 'unchecked {} blokida ko‘paytirish amali toshishga (overflow -> 0) olib kelishi va balans tekshiruvini aylanib o‘tishi mumkin.',
+          recommendation: 'unchecked {} blokini olib tashlab, Solidity 0.8+ checked arithmetic ishlating.'
+        });
+      }
+      for (const ch of line) {
+        if (ch === '{') uncheckedBraceDepth++;
+        else if (ch === '}') {
+          uncheckedBraceDepth--;
+          if (uncheckedBraceDepth <= 0) {
+            insideUnchecked = false;
+            break;
+          }
+        }
+      }
+    }
+
+    // Track function boundaries using brace depth
     const fnMatch = line.match(/function\s+([a-zA-Z0-9_]+)/);
-    if (fnMatch) {
+    if (fnMatch && !insideFunction) {
       insideFunction = true;
+      functionBraceDepth = 0;
+      functionStartedBody = false;
       currentFunctionName = fnMatch[1];
       functionHasNonReentrant = line.includes('nonReentrant');
       functionHasOnlyOwner = line.includes('onlyOwner') || line.includes('onlyAdmin');
@@ -511,7 +653,27 @@ function analyzeCodeVulnerabilities(code: string): { vulnerableLines: number[]; 
 
     if (insideFunction) {
       if (line.includes('nonReentrant')) functionHasNonReentrant = true;
-      if (line.includes('onlyOwner')) functionHasOnlyOwner = true;
+      if (line.includes('onlyOwner') || line.includes('onlyAdmin')) functionHasOnlyOwner = true;
+
+      // Unprotected initializer
+      if (
+        (currentFunctionName.toLowerCase().includes('init') || currentFunctionName.toLowerCase().includes('initialize')) &&
+        (line.includes('owner =') || line.includes('_owner =')) &&
+        !functionHasOnlyOwner &&
+        !code.includes('require(!isInitialized') &&
+        !code.includes('initializer')
+      ) {
+        vulnLineSet.add(lineNum);
+        issues.push({
+          id: `unprotected-init-${lineNum}`,
+          check: 'unprotected-initializer',
+          severity: 'CRITICAL',
+          title: 'Unprotected Initialization (SWC-106)',
+          lines: [lineNum],
+          description: `${currentFunctionName} funksiyasi himoyasiz holda owner o‘zgaruvchisini yangilamoqda. Istalgan foydalanuvchi egalikni tortib olishi mumkin.`,
+          recommendation: 'Initsializatsiyani constructor ichiga o‘tkazing yoki initializer/onlyOwner himoyasini qo‘shing.'
+        });
+      }
 
       // Check external calls
       if (line.includes('.call{value:') || line.includes('.call{') || line.includes('.transfer(') || line.includes('.send(')) {
@@ -554,7 +716,16 @@ function analyzeCodeVulnerabilities(code: string): { vulnerableLines: number[]; 
         });
       }
 
-      if (trimmed === '}') {
+      for (const ch of line) {
+        if (ch === '{') {
+          functionBraceDepth++;
+          functionStartedBody = true;
+        } else if (ch === '}') {
+          functionBraceDepth--;
+        }
+      }
+
+      if (functionStartedBody && functionBraceDepth <= 0) {
         insideFunction = false;
         externalCallLine = null;
       }
@@ -582,11 +753,11 @@ export function auditApiPlugin(): Plugin {
           res.setHeader('Content-Type', 'application/json');
           const checkTool = (cmd: string): Promise<string> =>
             new Promise((resolve) => {
-              const child = spawn(cmd, ['--version'], { shell: true });
+              const child = spawn(cmd, ['--version']);
               let out = '';
               child.stdout.on('data', (d) => (out += d.toString()));
               child.stderr.on('data', (d) => (out += d.toString()));
-              child.on('close', () => resolve(out.trim().split('\n')[0] || 'Available'));
+              child.on('close', (code) => resolve(code === 0 ? (out.trim().split('\n')[0] || 'Available') : 'Not found'));
               child.on('error', () => resolve('Not found'));
             });
 
@@ -624,7 +795,7 @@ export function auditApiPlugin(): Plugin {
           // B. Agar 64 yoki 66 belgili Private Key bo'lsa
           const hexOnly = raw.startsWith('0x') ? raw.slice(2) : raw;
           if (/^[0-9a-fA-F]{64}$/.test(hexOnly)) {
-            const child = spawn('cast', ['wallet', 'address', '--private-key', '0x' + hexOnly], { shell: true });
+            const child = spawn('cast', ['wallet', 'address', '--private-key', '0x' + hexOnly]);
             let out = '';
             child.stdout.on('data', (d) => (out += d.toString()));
             child.on('close', (code) => {
@@ -635,13 +806,14 @@ export function auditApiPlugin(): Plugin {
                 res.end(JSON.stringify({ success: false, error: 'Private Key orqali manzil topilmadi' }));
               }
             });
+            child.on('error', () => res.end(JSON.stringify({ success: false, error: 'cast vositasi topilmadi' })));
             return;
           }
 
           // C. Agar 12 yoki 24 so'zli Mnemonic Phrase bo'lsa
           const words = raw.split(/\s+/);
           if (words.length >= 12 && words.length <= 24) {
-            const child = spawn('cast', ['wallet', 'address', '--mnemonic', `"${raw}"`], { shell: true });
+            const child = spawn('cast', ['wallet', 'address', '--mnemonic', raw]);
             let out = '';
             child.stdout.on('data', (d) => (out += d.toString()));
             child.on('close', (code) => {
@@ -652,6 +824,7 @@ export function auditApiPlugin(): Plugin {
                 res.end(JSON.stringify({ success: false, error: 'Secret recovery phrase noto‘g‘ri' }));
               }
             });
+            child.on('error', () => res.end(JSON.stringify({ success: false, error: 'cast vositasi topilmadi' })));
             return;
           }
 
@@ -703,9 +876,10 @@ export function auditApiPlugin(): Plugin {
                     cweId: cfg.cweId,
                     vulnerableLines: scenarioData.vulnerableLines || [18, 25, 28],
                     description: cfg.summary,
-                    impact: `${cfg.severity} darajadagi yo‘qotish va mablag‘ o‘g‘irlanishi.`,
-                    rootCause: 'Xavfsiz dasturlash patternlariga rioya etilmagan.',
-                    recommendation: 'Checks-Effects-Interactions, OpenZeppelin yoki Chainlink oracledan foydalaning.'
+                    impact: cfg.impact,
+                    rootCause: cfg.rootCause,
+                    recommendation: cfg.recommendation,
+                    aiDetection: cfg.aiDetection
                   }
                 ],
                 slitherReport: {
@@ -737,10 +911,11 @@ export function auditApiPlugin(): Plugin {
           res.setHeader('Content-Type', 'application/json');
           try {
             const body = await readBody(req);
-            let fileName = path.basename(body.fileName || 'VulnerableBank.sol');
-            if (!fileName.endsWith('.sol')) fileName += '.sol';
+            const fileName = safeContractFileName(body.fileName, 'VulnerableBank.sol');
             const code = body.code || '';
             const filePath = path.join(projectRoot, 'contracts', fileName);
+            const hadPrevious = fs.existsSync(filePath);
+            const previousContent = hadPrevious ? fs.readFileSync(filePath, 'utf-8') : null;
 
             fs.writeFileSync(filePath, code, 'utf-8');
 
@@ -754,9 +929,92 @@ export function auditApiPlugin(): Plugin {
               if (exitCode === 0) {
                 res.end(JSON.stringify({ success: true, message: 'Kompilyatsiya muvaffaqiyatli o‘tdi! Kod saqlandi.' }));
               } else {
+                if (hadPrevious && previousContent !== null) {
+                  fs.writeFileSync(filePath, previousContent, 'utf-8');
+                } else if (!hadPrevious && fs.existsSync(filePath)) {
+                  fs.unlinkSync(filePath);
+                }
                 res.end(JSON.stringify({ success: false, error: stderr || stdout || 'Kompilyatsiya xatosi yuz berdi' }));
               }
             });
+            buildProcess.on('error', (err) => {
+              if (hadPrevious && previousContent !== null) {
+                fs.writeFileSync(filePath, previousContent, 'utf-8');
+              }
+              res.end(JSON.stringify({ success: false, error: err.message }));
+            });
+          } catch (e: any) {
+            res.statusCode = 500;
+            res.end(JSON.stringify({ success: false, error: e.message }));
+          }
+          return;
+        }
+
+        // 2b-2. POST /api/contracts/compile-custom (Solc standard-json orqali custom kontraktni kompilyatsiya qilish)
+        if (url === '/api/contracts/compile-custom' && req.method === 'POST') {
+          res.setHeader('Content-Type', 'application/json');
+          try {
+            const body = await readBody(req);
+            const contractName = path.basename((body.contractName || 'CustomContract').trim()).replace('.sol', '');
+            const sourceCode = body.sourceCode || '';
+            if (!sourceCode.trim()) {
+              res.end(JSON.stringify({ success: false, error: 'Solidity manba kodi bo‘sh bo‘lishi mumkin emas.' }));
+              return;
+            }
+
+            const stdInput = JSON.stringify({
+              language: 'Solidity',
+              sources: {
+                [`${contractName}.sol`]: { content: sourceCode }
+              },
+              settings: {
+                optimizer: { enabled: true, runs: 200 },
+                outputSelection: {
+                  '*': {
+                    '*': ['abi', 'evm.bytecode.object']
+                  }
+                }
+              }
+            });
+
+            const solcProc = spawn('solc', ['--standard-json']);
+            let out = '';
+            let errOut = '';
+            solcProc.stdout.on('data', (d) => (out += d.toString()));
+            solcProc.stderr.on('data', (d) => (errOut += d.toString()));
+            solcProc.on('close', () => {
+              try {
+                const parsed = JSON.parse(out);
+                const errors = (parsed.errors || []).filter((e: any) => e.severity === 'error');
+                if (errors.length > 0) {
+                  res.end(JSON.stringify({
+                    success: false,
+                    error: errors.map((e: any) => e.formattedMessage || e.message).join('\n')
+                  }));
+                  return;
+                }
+                const fileContracts = parsed.contracts?.[`${contractName}.sol`] || {};
+                const picked = fileContracts[contractName] || Object.values(fileContracts)[0] as any;
+                const bytecode = picked?.evm?.bytecode?.object || '';
+                if (!bytecode) {
+                  res.end(JSON.stringify({ success: false, error: `Baytkod olinmadi (${contractName}). Kontrakt nomini tekshiring.` }));
+                  return;
+                }
+                res.end(JSON.stringify({
+                  success: true,
+                  contractName,
+                  bytecode,
+                  abi: picked?.abi || []
+                }));
+              } catch {
+                res.end(JSON.stringify({ success: false, error: errOut || 'Solc kompilyatsiya xatosi' }));
+              }
+            });
+            solcProc.on('error', (err) => {
+              res.end(JSON.stringify({ success: false, error: `solc topilmadi: ${err.message}` }));
+            });
+            solcProc.stdin.write(stdInput);
+            solcProc.stdin.end();
           } catch (e: any) {
             res.statusCode = 500;
             res.end(JSON.stringify({ success: false, error: e.message }));
@@ -769,8 +1027,8 @@ export function auditApiPlugin(): Plugin {
           res.setHeader('Content-Type', 'application/json');
           try {
             const parsedUrl = new URL(url, 'http://localhost');
-            let contractName = parsedUrl.searchParams.get('name') || 'VulnerableBankSecure';
-            contractName = contractName.replace('.sol', '');
+            const rawName = parsedUrl.searchParams.get('name') || 'VulnerableBankSecure';
+            const contractName = path.basename(rawName).replace('.sol', '').replace(/[^a-zA-Z0-9_-]/g, '');
 
             // 1. To'g'ridan-to'g'ri out/ papkasidan qidirish
             const directPath = path.join(projectRoot, 'out', `${contractName}.sol`, `${contractName}.json`);
@@ -782,15 +1040,18 @@ export function auditApiPlugin(): Plugin {
             }
 
             // 2. out papkasidagi barcha sub-folderlardan qidirish
-            const outDirs = fs.readdirSync(path.join(projectRoot, 'out'), { withFileTypes: true });
-            for (const d of outDirs) {
-              if (d.isDirectory()) {
-                const subPath = path.join(projectRoot, 'out', d.name, `${contractName}.json`);
-                if (fs.existsSync(subPath)) {
-                  const data = JSON.parse(fs.readFileSync(subPath, 'utf-8'));
-                  const bytecode = data?.bytecode?.object || '';
-                  res.end(JSON.stringify({ success: true, contractName, bytecode, abi: data?.abi || [] }));
-                  return;
+            const outDir = path.join(projectRoot, 'out');
+            if (fs.existsSync(outDir)) {
+              const outDirs = fs.readdirSync(outDir, { withFileTypes: true });
+              for (const d of outDirs) {
+                if (d.isDirectory()) {
+                  const subPath = path.join(outDir, d.name, `${contractName}.json`);
+                  if (fs.existsSync(subPath)) {
+                    const data = JSON.parse(fs.readFileSync(subPath, 'utf-8'));
+                    const bytecode = data?.bytecode?.object || '';
+                    res.end(JSON.stringify({ success: true, contractName, bytecode, abi: data?.abi || [] }));
+                    return;
+                  }
                 }
               }
             }
@@ -838,23 +1099,34 @@ export function auditApiPlugin(): Plugin {
           res.setHeader('Content-Type', 'application/json');
           try {
             const body = await readBody(req);
-            let fileName = path.basename(body.fileName || 'VulnerableBank.sol');
-            if (!fileName.endsWith('.sol')) fileName += '.sol';
+            const fileName = safeContractFileName(body.fileName, 'VulnerableBank.sol');
             const code = body.code || '';
             const filePath = path.join(projectRoot, 'contracts', fileName);
 
-            // Kodni diskka yozish
-            fs.writeFileSync(filePath, code, 'utf-8');
+            const hadPrevious = fs.existsSync(filePath);
+            const previousContent = hadPrevious ? fs.readFileSync(filePath, 'utf-8') : null;
+            const changedDisk = !hadPrevious || previousContent !== code;
 
             // 1. Statik pattern tahlilchisi (darhol qatorlarni aniqlaydi)
             const patternResults = analyzeCodeVulnerabilities(code);
 
-            // 2. Slither AST tahlilchisi
+            // 2. Slither AST tahlilchisi (diskdagi asl faylni buzmasdan tekshiradi)
             let slitherIssues: any[] = [];
             try {
+              if (changedDisk) {
+                fs.writeFileSync(filePath, code, 'utf-8');
+              }
               slitherIssues = await runSlitherJson(path.join('contracts', fileName), projectRoot);
-            } catch (e) {
+            } catch {
               slitherIssues = [];
+            } finally {
+              if (changedDisk) {
+                if (hadPrevious && previousContent !== null) {
+                  fs.writeFileSync(filePath, previousContent, 'utf-8');
+                } else if (!hadPrevious && fs.existsSync(filePath)) {
+                  fs.unlinkSync(filePath);
+                }
+              }
             }
 
             // Qatorlarni birlashtirish
@@ -903,13 +1175,19 @@ export function auditApiPlugin(): Plugin {
         if (url.startsWith('/api/slither/detectors') && req.method === 'GET') {
           res.setHeader('Content-Type', 'application/json');
           const parsedUrl = new URL(url, 'http://localhost');
-          const file = parsedUrl.searchParams.get('file') || 'EtherVault.sol';
+          const file = safeContractFileName(parsedUrl.searchParams.get('file') || 'EtherVault.sol', 'EtherVault.sol');
           const contractPath = path.join('contracts', file);
+          const fullPath = path.join(projectRoot, contractPath);
+
+          if (!fs.existsSync(fullPath)) {
+            res.end(JSON.stringify({ success: false, file, issues: [] }));
+            return;
+          }
 
           try {
             const issues = await runSlitherJson(contractPath, projectRoot);
             res.end(JSON.stringify({ success: true, file, issues }));
-          } catch (e: any) {
+          } catch {
             res.end(JSON.stringify({ success: false, issues: [] }));
           }
           return;
@@ -959,7 +1237,8 @@ export function auditApiPlugin(): Plugin {
         if (url === '/api/forge/run-exploit' && req.method === 'POST') {
           const body = await readBody(req);
           const contractId = body.contractId || 'case-reentrancy-dao';
-          const verbosity = body.verbosity || '-vvvv';
+          const allowedVerbosity = ['-v', '-vv', '-vvv', '-vvvv', '-vvvvv'];
+          const verbosity = allowedVerbosity.includes(body.verbosity) ? body.verbosity : '-vvvv';
           const info = CONTRACT_CONFIGS.find((c) => c.id === contractId) || CONTRACT_CONFIGS[0];
 
           res.writeHead(200, {
@@ -998,12 +1277,16 @@ export function auditApiPlugin(): Plugin {
           });
 
           let testArgs: string[] = [];
-          if (contractId === 'case-signature-replay') {
-            testArgs = ['test', '--match-test', 'testSecureContractBlocksReplay', '-vvvv'];
+          if (contractId === 'case-reentrancy-dao') {
+            testArgs = ['test', '--match-contract', 'EtherVaultExploitTest', '--match-test', 'testSecureVaultBlocksReentrancy', '-vvvv'];
+          } else if (contractId === 'case-integer-overflow') {
+            testArgs = ['test', '--match-contract', 'BatchOverflowTest', '--match-test', 'testSecureBatchBlocksOverflow', '-vvvv'];
+          } else if (contractId === 'case-signature-replay') {
+            testArgs = ['test', '--match-contract', 'SignatureReplayExploitTest', '--match-test', 'testSecureContractBlocksReplay', '-vvvv'];
           } else if (contractId === 'case-access-control-parity') {
-            testArgs = ['test', '--match-test', 'testSecureContractBlocksUnauthorizedInit', '-vvvv'];
+            testArgs = ['test', '--match-contract', 'TreasuryTakeoverTest', '--match-test', 'testSecureContractBlocksUnauthorizedInit', '-vvvv'];
           } else if (contractId === 'case-oracle-manipulation') {
-            testArgs = ['test', '--match-test', 'testSecureContractUsesChainlinkFeed', '-vvvv'];
+            testArgs = ['test', '--match-contract', 'OracleExploitTest', '--match-test', 'testSecureContractUsesChainlinkFeed', '-vvvv'];
           } else if (contractId === 'case-vulnerable-bank') {
             testArgs = ['test', '--match-contract', 'VulnerableBankTest', '--match-test', 'testSecureBank', '-vvvv'];
           } else if (info.fuzzTest) {
@@ -1026,7 +1309,7 @@ export function auditApiPlugin(): Plugin {
         // 8. POST /api/slither/scan (SSE Stream)
         if (url === '/api/slither/scan' && req.method === 'POST') {
           const body = await readBody(req);
-          const contractFile = body.contractFile || 'EtherVault.sol';
+          const contractFile = safeContractFileName(body.contractFile, 'EtherVault.sol');
           const contractPath = path.join('contracts', contractFile);
 
           res.writeHead(200, {
@@ -1035,23 +1318,23 @@ export function auditApiPlugin(): Plugin {
             Connection: 'keep-alive'
           });
 
+          if (!fs.existsSync(path.join(projectRoot, contractPath))) {
+            res.write(`data: ${JSON.stringify({ type: 'error', error: `Fayl topilmadi: ${contractPath}` })}\n\n`);
+            res.end();
+            return;
+          }
+
           res.write(
             `data: ${JSON.stringify({
               type: 'start',
               target: contractPath,
-              command: `slither ${contractPath} --solc-remaps '@openzeppelin/=lib/openzeppelin-contracts/'`
+              command: `slither ${contractPath} --compile-force-framework foundry`
             })}\n\n`
           );
 
           await runCommandStream(
             'slither',
-            [
-              contractPath,
-              '--solc-remaps',
-              '@openzeppelin/=lib/openzeppelin-contracts/',
-              '--compile-force-framework',
-              'foundry'
-            ],
+            [contractPath, '--compile-force-framework', 'foundry'],
             projectRoot,
             res
           );

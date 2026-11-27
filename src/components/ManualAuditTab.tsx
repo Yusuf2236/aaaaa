@@ -21,13 +21,15 @@ interface ManualAuditTabProps {
   onCompleteChecklist: (contractId: string, checkId: string) => void;
   studentNotes: Record<string, string>;
   onSaveNotes: (contractId: string, notes: string) => void;
+  onCodeUpdated?: (contractId: string, newCode: string) => void;
 }
 
 export const ManualAuditTab: React.FC<ManualAuditTabProps> = ({
   contract,
   onCompleteChecklist,
   studentNotes,
-  onSaveNotes
+  onSaveNotes,
+  onCodeUpdated
 }) => {
   const [selectedFindingLines, setSelectedFindingLines] = useState<number[]>(
     contract.findings[0]?.vulnerableLines || []
@@ -41,12 +43,15 @@ export const ManualAuditTab: React.FC<ManualAuditTabProps> = ({
   const [noteSavedAlert, setNoteSavedAlert] = useState(false);
 
   React.useEffect(() => {
-    setCurrentNote(studentNotes[contract.id] || '');
     const initialLines = contract.findings[0]?.vulnerableLines || [];
     setSelectedFindingLines(initialLines);
     setAllDetectedLines(initialLines);
     setDetectedIssues(contract.findings || []);
     setActiveCode(contract.vulnerableCode);
+  }, [contract.id, contract.vulnerableCode]);
+
+  React.useEffect(() => {
+    setCurrentNote(studentNotes[contract.id] || '');
   }, [contract.id, studentNotes]);
 
   const handleSaveNote = () => {
@@ -132,7 +137,10 @@ export const ManualAuditTab: React.FC<ManualAuditTabProps> = ({
             highlightLines={selectedFindingLines}
             badge="Zaif Versiya"
             badgeType="danger"
-            onCodeSaved={(newCode) => setActiveCode(newCode)}
+            onCodeSaved={(newCode) => {
+              setActiveCode(newCode);
+              onCodeUpdated?.(contract.id, newCode);
+            }}
             onAuditRun={handleAuditRun}
           />
 

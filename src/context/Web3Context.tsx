@@ -28,6 +28,7 @@ export interface Web3ContextType {
     sourceCode: string;
     networkId?: string;
     realOnChain?: boolean;
+    customBytecode?: string;
   }) => Promise<DeployedContractRecord>;
   disconnectWallet: () => void;
   logout: () => void;
@@ -228,9 +229,10 @@ export const Web3Provider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   }, [isMetaMaskInstalled]);
 
-  const fetchBalance = async (address: string, isMetaMask: boolean = false) => {
-    // 1. Try browser MetaMask provider
-    if (typeof window !== 'undefined' && (window as any).ethereum) {
+  const fetchBalance = async (address: string, useMetaMask: boolean = false, targetChainId?: string) => {
+    const netId = targetChainId || chainId || '0xaa36a7';
+    // 1. Try browser MetaMask provider when connected via MetaMask
+    if (useMetaMask && typeof window !== 'undefined' && (window as any).ethereum) {
       try {
         const eth = (window as any).ethereum;
         const hexBal = await eth.request({
@@ -244,47 +246,34 @@ export const Web3Provider: React.FC<{ children: ReactNode }> = ({ children }) =>
       } catch {}
     }
 
-    // 2. Fetch real on-chain balance via public Ethereum RPC
-    try {
-      const res = await fetch('https://ethereum-rpc.publicnode.com', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'eth_getBalance',
-          params: [address, 'latest']
-        })
-      });
-      const data = await res.json();
-      if (data && data.result) {
-        const wei = BigInt(data.result);
-        const ethBal = (Number(wei) / 1e18).toFixed(4);
-        setBalance(ethBal);
-        return;
-      }
-    } catch {}
+    // 2. Fetch real on-chain balance via selected network RPC (fallback to Sepolia / Mainnet)
+    const rpcCandidates = [
+      SUPPORTED_NETWORKS[netId]?.rpc,
+      'https://ethereum-sepolia-rpc.publicnode.com',
+      'https://ethereum-rpc.publicnode.com'
+    ].filter((v, idx, arr): v is string => Boolean(v) && arr.indexOf(v) === idx);
 
-    // 3. Fallback to Sepolia Testnet RPC
-    try {
-      const res = await fetch('https://rpc.sepolia.org', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'eth_getBalance',
-          params: [address, 'latest']
-        })
-      });
-      const data = await res.json();
-      if (data && data.result) {
-        const wei = BigInt(data.result);
-        const ethBal = (Number(wei) / 1e18).toFixed(4);
-        setBalance(ethBal);
-        return;
-      }
-    } catch {}
+    for (const rpcUrl of rpcCandidates) {
+      try {
+        const res = await fetch(rpcUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'eth_getBalance',
+            params: [address, 'latest']
+          })
+        });
+        const data = await res.json();
+        if (data && data.result) {
+          const wei = BigInt(data.result);
+          const ethBal = (Number(wei) / 1e18).toFixed(4);
+          setBalance(ethBal);
+          return;
+        }
+      } catch {}
+    }
 
     setBalance('0.0000');
   };
@@ -381,10 +370,28 @@ export const Web3Provider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsConnecting(true);
     try {
       const cleanKey = privateKey.trim();
-      const derivedAddr = deriveAddressFromSeed(cleanKey);
+      let derivedAddr = '';
+      try {
+        const res = await fetch('/api/wallet/derive', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ input: cleanKey })
+        });
+        const data = await res.json();
+        if (data?.success && data?.address) {
+          derivedAddr = data.address;
+        }
+      } catch {}
+
+      if (!derivedAddr) {
+        derivedAddr = /^0x[0-9a-fA-F]{40}$/.test(cleanKey)
+          ? cleanKey
+          : deriveAddressFromSeed(cleanKey);
+      }
+
       const newUser: UserProfile = {
         id: `usr-${Date.now()}`,
-        name: name.trim() || `Kalit Egasi (${derivedAddr.slice(0, 6)})`,
+        name: name.trim() || `Kalit Egasi (${derivedAddr.slice(0, 6)}...${derivedAddr.slice(-4)})`,
         role: role || 'Kriptografik Auditor',
         authMethod: 'private_key',
         address: derivedAddr,
@@ -394,11 +401,11 @@ export const Web3Provider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setUser(newUser);
       setAccount(derivedAddr);
       setAuditorRole(newUser.role);
-      setChainId('0x7a69'); // Local Anvil by default for private keys
+      setChainId('0xaa36a7');
       setIsConnected(true);
       setIsDemoWallet(false);
       setAuthMethod('private_key');
-      await fetchBalance(derivedAddr);
+      await fetchBalance(derivedAddr, false, '0xaa36a7');
 
       setIsSigned(true);
       const keySig = `0x${generateHex(65)}`;
@@ -523,19 +530,26 @@ export const Web3Provider: React.FC<{ children: ReactNode }> = ({ children }) =>
     contractName,
     sourceCode,
     networkId = chainId || '0xaa36a7',
-    realOnChain = false
+    realOnChain = false,
+    customBytecode
   }: {
     contractId: string;
     contractName: string;
     sourceCode: string;
     networkId?: string;
     realOnChain?: boolean;
+    customBytecode?: string;
   }): Promise<DeployedContractRecord> => {
     const signer = account;
     if (!signer) {
       throw new Error("Kontraktni blokcheynga deploy qilish uchun avval profilingiz / MetaMask akkauntingiz bilan tizimga kiring!");
     }
-    const netInfo = SUPPORTED_NETWORKS[networkId] || { name: 'EVM Blockchain', explorer: 'https://etherscan.io' };
+    const netInfo = SUPPORTED_NETWORKS[networkId] || {
+      name: 'EVM Blockchain',
+      rpc: 'https://ethereum-sepolia-rpc.publicnode.com',
+      explorer: 'https://etherscan.io',
+      symbol: 'ETH'
+    };
 
     let currentBlock = await fetchLiveBlockNumber(networkId);
     let deploySig = `0x${generateHex(65)}`;
@@ -562,36 +576,39 @@ export const Web3Provider: React.FC<{ children: ReactNode }> = ({ children }) =>
           console.warn('Account request failed, using signer:', accErr);
         }
 
-        // 2. Tarmoqni Sepolia'ga o'tkazish
+        // 2. Tanlangan tarmoqqa o'tkazish
         try {
           await eth.request({
             method: 'wallet_switchEthereumChain',
             params: [{ chainId: networkId }]
           });
         } catch (switchErr: any) {
-          if (switchErr?.code === 4902) {
+          if (switchErr?.code === 4902 && SUPPORTED_NETWORKS[networkId]) {
+            const targetNet = SUPPORTED_NETWORKS[networkId];
             await eth.request({
               method: 'wallet_addEthereumChain',
               params: [{
-                chainId: '0xaa36a7',
-                chainName: 'Sepolia Testnet',
-                nativeCurrency: { name: 'Sepolia ETH', symbol: 'SEP', decimals: 18 },
-                rpcUrls: ['https://ethereum-sepolia-rpc.publicnode.com'],
-                blockExplorerUrls: ['https://sepolia.etherscan.io']
+                chainId: networkId,
+                chainName: targetNet.name,
+                nativeCurrency: { name: targetNet.symbol, symbol: targetNet.symbol.split(' ').pop() || 'ETH', decimals: 18 },
+                rpcUrls: [targetNet.rpc],
+                blockExplorerUrls: networkId === '0x7a69' ? undefined : [targetNet.explorer]
               }]
             });
           }
         }
 
         // 3. Baytkodni olish
-        let bytecode = '';
-        try {
-          const bcRes = await fetch(`/api/contracts/bytecode?name=${encodeURIComponent(contractName)}`);
-          const bcData = await bcRes.json();
-          if (bcData?.bytecode && bcData.bytecode !== '0x') {
-            bytecode = bcData.bytecode;
-          }
-        } catch {}
+        let bytecode = customBytecode || '';
+        if (!bytecode) {
+          try {
+            const bcRes = await fetch(`/api/contracts/bytecode?name=${encodeURIComponent(contractName)}`);
+            const bcData = await bcRes.json();
+            if (bcData?.bytecode && bcData.bytecode !== '0x') {
+              bytecode = bcData.bytecode;
+            }
+          } catch {}
+        }
 
         if (!bytecode) {
           throw new Error(`Kontrakt baytkodi topilmadi (${contractName}). Iltimos, forge build orqali tekshiring.`);
@@ -629,10 +646,10 @@ export const Web3Provider: React.FC<{ children: ReactNode }> = ({ children }) =>
           } catch {}
         }
 
-        // Agar MetaMask provayderi kechiksa, to'g'ridan-to'g'ri RPC dan tekshiramiz
-        if (!deployedAddress) {
+        // Agar MetaMask provayderi kechiksa, tanlangan tarmoq RPC sidan tekshiramiz
+        if (!deployedAddress && netInfo.rpc) {
           try {
-            const rpcRes = await fetch('https://ethereum-sepolia-rpc.publicnode.com', {
+            const rpcRes = await fetch(netInfo.rpc, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -719,6 +736,9 @@ export const Web3Provider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const switchNetwork = async (targetChainId: string) => {
     setChainId(targetChainId);
+    if (account) {
+      fetchBalance(account, authMethod === 'metamask' && isMetaMaskInstalled, targetChainId);
+    }
     if (isMetaMaskInstalled && authMethod === 'metamask') {
       try {
         const eth = (window as any).ethereum;

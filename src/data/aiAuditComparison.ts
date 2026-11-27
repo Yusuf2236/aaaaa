@@ -24,6 +24,43 @@ export interface AIAuditComparisonCase {
 
 export const AI_AUDIT_DATA: AIAuditComparisonCase[] = [
   {
+    contractId: 'case-vulnerable-bank',
+    contractName: 'VulnerableBank.sol',
+    aiToolTested: 'GPT-4o / Claude 3.5 Sonnet Security Audit Prompt',
+    model: 'LLM Multi-Agent Audit Framework',
+    promptMethod: 'Zero-shot Multi-Vulnerability Scan',
+    humanAuditorVerdict: '4 ta mustaqil zaiflik aniqlandi: withdraw() da Reentrancy (CEI buzilgan), transferOwnership() da tx.origin phishing, emergencyWithdraw() da onlyOwner yo‘qligi va sendReward() da unchecked low-level call.',
+    aiAuditorVerdict: 'AI reentrancy va tx.origin xavflarini tez topdi, lekin sendReward() dagi jim o‘tib ketadigan unchecked call xavfini past baholadi va hujum zanjirini (phishing -> owner -> sendReward) bog‘lay olmadi.',
+    metrics: {
+      precision: 82,
+      recall: 75,
+      falsePositiveRate: 10,
+      falseNegativeRate: 25,
+      hallucinationScore: 8
+    },
+    discrepancies: [
+      {
+        type: 'Correct Detection',
+        title: 'Reentrancy & tx.origin Phishing',
+        description: 'AI model withdraw() dagi CEI buzilishi va transferOwnership() dagi tx.origin tekshiruvini to‘g‘ri aniqladi.',
+        impactOnReport: 'Asosiy kritik nuqtalar belgilandi.'
+      },
+      {
+        type: 'False Negative (Missed)',
+        title: 'Unchecked Call Return Value in sendReward()',
+        description: 'AI recipient.call{value: amount}("") natijasi tekshirilmagani sababli mukofot o‘tkazmasi jim muvaffaqiyatsiz tugashini e’tibordan qoldirdi.',
+        impactOnReport: 'SWC-104 o‘rta/yuqori xavfi hisobotga kiritilmadi.'
+      },
+      {
+        type: 'Hallucinated Logic',
+        title: 'emergencyWithdraw() uchun .transfer() ni qoldirish',
+        description: 'AI emergencyWithdraw() da to.transfer() ni xavfsiz deb hisoblab, 2300 gas limiti tufayli multisig/smart-wallet qabul qiluvchilarda mablag‘ qolib ketish xavfini ko‘rmadi.',
+        impactOnReport: 'Smart-hamyonlar bilan moslik muammosi yuzaga keladi.'
+      }
+    ],
+    criticalAnalysis: 'Kompleks kontraktlarda AI ko‘pincha eng mashhur 1-2 zaiflikni (reentrancy) topib, qolgan ikkinchi darajali (unchecked call, access control zanjiri) xavflarni tushirib qoldiradi.'
+  },
+  {
     contractId: 'case-reentrancy-dao',
     contractName: 'EtherVault.sol',
     aiToolTested: 'GPT-4o / Claude 3.5 Sonnet Security Audit Prompt',

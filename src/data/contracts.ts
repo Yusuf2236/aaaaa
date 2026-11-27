@@ -5,6 +5,7 @@ export const CONTRACT_LAB_CASES: ContractLabCase[] = [
     id: 'case-vulnerable-bank',
     title: 'VulnerableBank (Reentrancy, Phishing, Access Control & Unchecked Call)',
     fileName: 'VulnerableBank.sol',
+    secureFileName: 'VulnerableBankSecure.sol',
     category: 'reentrancy',
     severity: 'CRITICAL',
     summary: 'VulnerableBank bir vaqtning o‘zida 4 ta jiddiy kamchilikni o‘z ichiga oladi: withdraw() dagi reentrancy, transferOwnership() dagi tx.origin phishing, emergencyWithdraw() dagi ruxsat nazorati yo‘qligi va sendReward() dagi unchecked call.',
@@ -170,7 +171,7 @@ contract VulnerableBankSecure is ReentrancyGuard {
         category: 'reentrancy',
         swcId: 'SWC-107',
         cweId: 'CWE-841',
-        vulnerableLines: [22, 25, 28, 34, 41, 48],
+        vulnerableLines: [30, 34, 40, 48, 55],
         description: 'VulnerableBank bir vaqtning o‘zida 4 ta muhim zaiflikni o‘z ichiga oladi: reentrancy, tx.origin, broken access control va unchecked call.',
         impact: 'CRITICAL: Hujumchi hamyonni butkul bo‘shatishi yoki phishing orqali egalikni tortib olishi mumkin.',
         rootCause: 'Xavfsiz patternlar (CEI, Ownable) va qaytuvchi qiymat tekshiruvlari joriy etilmagan.',
@@ -204,6 +205,7 @@ contract VulnerableBankSecure is ReentrancyGuard {
     id: 'case-reentrancy-dao',
     title: 'The DAO Reentrancy (Vault & Drain)',
     fileName: 'EtherVault.sol',
+    secureFileName: 'EtherVaultSecure.sol',
     category: 'reentrancy',
     severity: 'CRITICAL',
     summary: 'Mablag‘ni foydalanuvchiga jo‘natishdan oldin balans yangilanmaganligi (Checks-Effects-Interactions buzilishi) oqibatida rekursiv hujumchi hamyonni butkul bo‘shatishi.',
@@ -239,8 +241,7 @@ pragma solidity ^0.8.19;
 
 /**
  * @title EtherVault (ZAIF VERSIYA)
- * @notice Talabalar va foydalanuvchilar ETH depozit qilib qaytarib oladigan jamg'arma
- * @dev ZAIFLIK: SWC-107 (Reentrancy). Tashqi chaqiruvdan oldin balans o'chirilmaydi.
+ * @dev SWC-107 Reentrancy Vulnerability
  */
 contract EtherVault {
     mapping(address => uint256) public balances;
@@ -249,20 +250,19 @@ contract EtherVault {
     event Withdrawal(address indexed user, uint256 amount);
 
     function deposit() external payable {
-        require(msg.value > 0, "Nol ETH kiritib bo'lmaydi");
+        require(msg.value > 0, "Zero ETH deposit");
         balances[msg.sender] += msg.value;
         emit Deposit(msg.sender, msg.value);
     }
 
     function withdraw() external {
         uint256 bal = balances[msg.sender];
-        require(bal > 0, "Yetarli balans yo'q");
+        require(bal > 0, "No balance");
 
-        // [XATO]: Tashqi xavfli chaqiruv holat (state) yangilanishidan OLDIN bajarilmoqda!
+        // Vulnerable external call before state update:
         (bool success, ) = msg.sender.call{value: bal}("");
-        require(success, "ETH o'tkazishda xatolik yuz berdi");
+        require(success, "Transfer failed");
 
-        // [KECHIKKAN HOLAT]: Hujumchi reentrancy orqali bu qatorga kelmasdanoq qayta withdraw() qiladi
         balances[msg.sender] = 0;
         emit Withdrawal(msg.sender, bal);
     }
@@ -274,12 +274,23 @@ contract EtherVault {
     fixedCode: `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-
 /**
  * @title EtherVaultSecure (TUZATILGAN XAVFSIZ VERSIYA)
- * @notice CEI (Checks-Effects-Interactions) patterni va ReentrancyGuard qo'llangan
+ * @dev ReentrancyGuard va Checks-Effects-Interactions (CEI) pattern
  */
+abstract contract ReentrancyGuard {
+    uint256 private constant _NOT_ENTERED = 1;
+    uint256 private constant _ENTERED = 2;
+    uint256 private _status = _NOT_ENTERED;
+
+    modifier nonReentrant() {
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+        _status = _ENTERED;
+        _;
+        _status = _NOT_ENTERED;
+    }
+}
+
 contract EtherVaultSecure is ReentrancyGuard {
     mapping(address => uint256) public balances;
 
@@ -287,23 +298,22 @@ contract EtherVaultSecure is ReentrancyGuard {
     event Withdrawal(address indexed user, uint256 amount);
 
     function deposit() external payable {
-        require(msg.value > 0, "Nol ETH kiritib bo'lmaydi");
+        require(msg.value > 0, "Zero ETH deposit");
         balances[msg.sender] += msg.value;
         emit Deposit(msg.sender, msg.value);
     }
 
-    /// @notice nonReentrant modifikatori orqali qayta kirish bloklanadi
     function withdraw() external nonReentrant {
         uint256 bal = balances[msg.sender];
-        require(bal > 0, "Yetarli balans yo'q");
+        require(bal > 0, "No balance");
 
-        // 1. CHECKS: bal > 0 tekshirildi
-        // 2. EFFECTS: Tashqi chaqiruvdan oldin balans yangilandi (CEI)
+        // 1. CHECKS: bal > 0
+        // 2. EFFECTS: Tashqi chaqiruvdan oldin balans nolga tenglashtiriladi
         balances[msg.sender] = 0;
 
-        // 3. INTERACTIONS: Shundan keyingina tashqi chaqiruv jo'natiladi
+        // 3. INTERACTIONS: Shundan keyingina tashqi call yuboriladi
         (bool success, ) = msg.sender.call{value: bal}("");
-        require(success, "ETH o'tkazishda xatolik yuz berdi");
+        require(success, "Transfer failed");
 
         emit Withdrawal(msg.sender, bal);
     }
@@ -325,7 +335,7 @@ contract EtherVaultSecure is ReentrancyGuard {
         category: 'reentrancy',
         swcId: 'SWC-107',
         cweId: 'CWE-841',
-        vulnerableLines: [22, 23, 26],
+        vulnerableLines: [25, 28],
         description: 'EtherVault.withdraw() funksiyasi foydalanuvchiga ETH yuborishda msg.sender.call{value: bal}("") tashqi chaqiruvini balances[msg.sender] = 0 dan oldin bajaradi.',
         impact: 'Zararli kontrakt fallback() yoki receive() orqali yana withdraw() ni chaqirib, butun kontrakt xazinasidagi barcha mablag‘larni (100%) o‘g‘irlashi mumkin.',
         rootCause: 'Checks-Effects-Interactions tartibiga rioya qilinmagani va reentrancy lock mexanizmi yo‘qligi.',
@@ -451,6 +461,7 @@ contract EtherVaultExploitTest is Test {
     id: 'case-access-control-parity',
     title: 'Parity MultiSig / Unprotected Initialization',
     fileName: 'MultiSigTreasury.sol',
+    secureFileName: 'MultiSigTreasurySecure.sol',
     category: 'access_control',
     severity: 'CRITICAL',
     summary: 'Initsializatsiya funksiyasida (initWallet) ruxsat tekshiruvi yo‘qligi sababli istalgan foydalanuvchi o‘zini kontrakt egasi (Owner) deb tayinlashi va xazinani boshqarishi.',
@@ -570,7 +581,7 @@ contract MultiSigTreasurySecure is Ownable2Step {
         category: 'access_control',
         swcId: 'SWC-106',
         cweId: 'CWE-284',
-        vulnerableLines: [18, 19, 20],
+        vulnerableLines: [18, 19, 34, 39],
         description: 'MultiSigTreasury.initWallet(address) hech qanday ruxsat tekshiruvisiz ixtiyoriy foydalanuvchi tomonidan cheksiz marta chaqirilishi mumkin.',
         impact: 'Hujumchi o‘z manzilini owner qilib belgilaydi va barcha xazina zaxiralarini o‘z hisobiga o‘tkazib oladi.',
         rootCause: 'Initsializatsiya funksiyasida initializer modifikatori yoki konstruktor o‘rniga ochiq public funksiya qo‘llanilgani.',
@@ -673,6 +684,7 @@ contract TreasuryTakeoverTest is Test {
     id: 'case-oracle-manipulation',
     title: 'DeFi Flash Loan Spot Oracle Manipulation',
     fileName: 'LendingPoolOracle.sol',
+    secureFileName: 'LendingPoolSecure.sol',
     category: 'oracle_manipulation',
     severity: 'CRITICAL',
     summary: 'Kredit protokoli narxni aniqlashda markazlashtirilmagan Chainlink yoki TWAP o‘rniga AMM spot zaxirasidan (spot reserve) foydalanishi oqibatida flash-loan bilan garov narxini sun’iy oshirish.',
@@ -799,7 +811,8 @@ contract LendingPoolSecure {
         require(ethBal > 0, "Garov yo'q");
 
         uint256 price = getETHPriceInUSDC();
-        uint256 maxBorrow = (ethBal * price * 80) / (100 * 1e8); // 8 dec Chainlink
+        // Chainlink 8-decimal narx va 18-decimal ETH ni 6-decimal USDC birligiga keltirish (1e18 * 1e8 / 1e20 = 1e6)
+        uint256 maxBorrow = (ethBal * price * 80) / (100 * 1e20);
 
         borrowedUSDC[msg.sender] += maxBorrow;
         return maxBorrow;
@@ -819,7 +832,7 @@ contract LendingPoolSecure {
         category: 'oracle_manipulation',
         swcId: 'SWC-114',
         cweId: 'CWE-682',
-        vulnerableLines: [22, 23, 24, 25],
+        vulnerableLines: [23, 24, 35],
         description: 'LendingPoolOracle narxni aniqlashda IUniswapV2Pair.getReserves() dan foydalanadi. Flesh-kredit bilan AMM juftligidagi zaxiralar nisbatini bir blokda buzish mumkin.',
         impact: 'Hujumchi 1 ETH garov evaziga protokol xazinasidagi millionlab USDC ni qarz olib qochishi (bad debt) mumkin.',
         rootCause: 'Vaqt bo‘yicha o‘rtacha hisoblanmagan (TWAP) va off-chain manipulyatsiyaga chidamsiz spot narxdan foydalanish.',
@@ -899,6 +912,7 @@ contract OracleExploitTest is Test {
     id: 'case-integer-overflow',
     title: 'Integer Overflow / Batch Transfer Bypass',
     fileName: 'BatchTokenTransfer.sol',
+    secureFileName: 'BatchTokenTransferSecure.sol',
     category: 'integer_overflow',
     severity: 'HIGH',
     summary: 'Aritmetik ko‘paytirishda (cnt * _value) overflow yuzaga kelib, uint256 chegarasidan oshishi va balans tekshiruvini aylanib o‘tib milliardlab tokenlarni nol balans bilan tarqatish.',
@@ -1012,7 +1026,7 @@ contract BatchTokenTransferSecure {
         category: 'integer_overflow',
         swcId: 'SWC-101',
         cweId: 'CWE-190',
-        vulnerableLines: [19, 23],
+        vulnerableLines: [21, 22, 27, 29],
         description: 'batchTransfer funksiyasida SafeMath ishlatilmagani sababli cnt * _value amali uint256 to‘lishiga va 0 ga tenglashishiga olib keladi.',
         impact: 'Hujumchi 0 ta token bilan istalgancha milliardlab tokenlarni yangidan yaratib o‘z hamyonlariga o‘tkazib oladi.',
         rootCause: 'Solidity 0.8.0 dan oldingi versiyalarda checked arithmetic yo‘qligi va toshish tekshiruvi kiritilmagani.',
@@ -1093,6 +1107,7 @@ describe("BatchTransfer Overflow Exploit (BEC style)", function () {
     id: 'case-signature-replay',
     title: 'Signature Replay Attack / Gasless Transfer',
     fileName: 'SignatureReplay.sol',
+    secureFileName: 'SignatureReplaySecure.sol',
     category: 'signature_replay',
     severity: 'HIGH',
     summary: 'Metatranzaksiyalarda Nonce va ChainId validatsiyasi yo‘qligi sababli foydalanuvchining bir martalik imzosini o‘g‘irlab, hisobni cheksiz takroriy chaqiriqlar orqali bo‘shatish.',
@@ -1244,7 +1259,7 @@ contract SignatureReplaySecure {
         category: 'signature_replay',
         swcId: 'SWC-121',
         cweId: 'CWE-347',
-        vulnerableLines: [22, 29],
+        vulnerableLines: [32, 37, 38],
         description: 'transferWithSig() funksiyasida nonce yoki chainId tekshiruvi mavjud emas. Bitta imzo tajovuzkor tomonidan butun hisob bo‘shaguniga qadar takrorlanishi mumkin.',
         impact: 'Foydalanuvchi bitta tranzaksiya uchun imzo berishi bilan tajovuzkor butun depozitni tortib oladi.',
         rootCause: 'Xabar xeshida inkremental nonce va EIP-712 domendan foydalanilmagani.',

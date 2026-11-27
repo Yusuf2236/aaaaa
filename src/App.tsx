@@ -54,7 +54,7 @@ function AuditLabContent() {
 
   // Dynamic Completed tasks across the lab (synced with backend)
   const [completedTasks, setCompletedTasks] = useState<Record<string, boolean>>({
-    'task-1': true,
+    'task-1': false,
     'task-2': false,
     'task-3': false,
     'task-4': false,
@@ -99,13 +99,16 @@ function AuditLabContent() {
   const activeContract =
     contracts.find((c) => c.id === selectedContractId) || contracts[0];
 
-  const updateProgress = (newTasks: Record<string, boolean>) => {
-    setCompletedTasks(newTasks);
-    fetch('/api/progress', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newTasks)
-    }).catch(() => {});
+  const updateProgress = (patch: Record<string, boolean>) => {
+    setCompletedTasks((prev) => {
+      const next = { ...prev, ...patch };
+      fetch('/api/progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(next)
+      }).catch(() => {});
+      return next;
+    });
   };
 
   // Handlers for student interactions
@@ -121,7 +124,7 @@ function AuditLabContent() {
         return c;
       })
     );
-    updateProgress({ ...completedTasks, 'task-1': true });
+    updateProgress({ 'task-1': true });
   };
 
   const handleSaveNotes = (contractId: string, notes: string) => {
@@ -132,34 +135,50 @@ function AuditLabContent() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updated)
     }).catch(() => {});
-    updateProgress({ ...completedTasks, 'task-1': true });
+    updateProgress({ 'task-1': true });
+  };
+
+  const handleContractCodeUpdated = (
+    contractId: string,
+    field: 'vulnerableCode' | 'fixedCode',
+    newCode: string
+  ) => {
+    setContracts((prev) =>
+      prev.map((c) => (c.id === contractId ? { ...c, [field]: newCode } : c))
+    );
   };
 
   const handleScanCompleted = (contractId: string) => {
-    updateProgress({ ...completedTasks, 'task-2': true });
+    updateProgress({ 'task-2': true });
   };
 
   const handleExploitVerified = (contractId: string) => {
-    updateProgress({ ...completedTasks, 'task-3': true });
+    updateProgress({ 'task-3': true });
   };
 
   const handleSeverityClassified = (contractId: string, severity: Severity) => {
     setContracts((prev) =>
-      prev.map((c) => (c.id === contractId ? { ...c, severity } : c))
+      prev.map((c) => {
+        if (c.id !== contractId) return c;
+        const updatedFindings = c.findings.map((f, idx) =>
+          idx === 0 ? { ...f, severity } : f
+        );
+        return { ...c, severity, findings: updatedFindings };
+      })
     );
-    updateProgress({ ...completedTasks, 'task-4': true });
+    updateProgress({ 'task-4': true });
   };
 
   const handleFixVerified = (contractId: string) => {
-    updateProgress({ ...completedTasks, 'task-5': true });
+    updateProgress({ 'task-5': true });
   };
 
   const handleAIReviewCompleted = (contractId: string) => {
-    updateProgress({ ...completedTasks, 'task-6': true });
+    updateProgress({ 'task-6': true });
   };
 
   const handleDeploySuccess = (record: DeployedContractRecord) => {
-    updateProgress({ ...completedTasks, 'task-7': true });
+    updateProgress({ 'task-7': true });
   };
 
   const handleStartAudit = (tabId: string, contractId?: string) => {
@@ -213,6 +232,9 @@ function AuditLabContent() {
                   onCompleteChecklist={handleCompleteChecklist}
                   studentNotes={studentNotes}
                   onSaveNotes={handleSaveNotes}
+                  onCodeUpdated={(cId, code) =>
+                    handleContractCodeUpdated(cId, 'vulnerableCode', code)
+                  }
                 />
               )}
 
@@ -246,6 +268,9 @@ function AuditLabContent() {
                   onFixVerified={handleFixVerified}
                   isVerified={completedTasks['task-5']}
                   onDeploySuccess={handleDeploySuccess}
+                  onFixedCodeUpdated={(cId, code) =>
+                    handleContractCodeUpdated(cId, 'fixedCode', code)
+                  }
                 />
               )}
 

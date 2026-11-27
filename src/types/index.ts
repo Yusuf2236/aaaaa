@@ -71,6 +71,7 @@ export interface ContractLabCase {
   id: string;
   title: string;
   fileName: string;
+  secureFileName: string;
   historicalIncident: {
     name: string;
     date: string;

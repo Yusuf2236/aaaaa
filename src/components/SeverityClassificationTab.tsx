@@ -27,9 +27,18 @@ export const SeverityClassificationTab: React.FC<SeverityClassificationTabProps>
 }) => {
   // Interactive Risk Parameters
   const [impact, setImpact] = useState<'High' | 'Medium' | 'Low'>('High');
-  const [likelihood, setLikelihood] = useState<'High' | 'Medium' | 'Low'>('High');
+  const [likelihood, setLikelihood] = useState<'High' | 'Medium' | 'Low'>(
+    contract.severity === 'CRITICAL' ? 'High' : 'Medium'
+  );
   const [attackVector, setAttackVector] = useState<'Network' | 'Adjacent' | 'Local'>('Network');
   const [privileges, setPrivileges] = useState<'None' | 'Low' | 'High'>('None');
+
+  React.useEffect(() => {
+    setImpact('High');
+    setLikelihood(contract.severity === 'CRITICAL' ? 'High' : 'Medium');
+    setAttackVector('Network');
+    setPrivileges('None');
+  }, [contract.id]);
 
   // Calculate dynamic CVSS score
   const calculateCVSS = () => {

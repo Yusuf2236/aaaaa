@@ -12,6 +12,8 @@ contract SignatureReplaySecure {
     bytes32 public immutable DOMAIN_SEPARATOR;
     bytes32 public constant TRANSFER_TYPEHASH =
         keccak256("TransferWithSig(address from,address to,uint256 amount,uint256 nonce)");
+    uint256 private constant SECP256K1N_HALF =
+        0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
     event Transfer(address indexed from, address indexed to, uint256 amount);
 
@@ -49,6 +51,9 @@ contract SignatureReplaySecure {
         bytes32 digest = keccak256(
             abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, structHash)
         );
+
+        require(uint256(s) <= SECP256K1N_HALF, "Yaroqsiz s qiymati (malleability)");
+        require(v == 27 || v == 28, "Yaroqsiz v qiymati");
 
         address signer = ecrecover(digest, v, r, s);
         require(signer != address(0) && signer == from, "Yaroqsiz imzo");
